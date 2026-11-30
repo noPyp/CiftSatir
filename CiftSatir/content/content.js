@@ -25,6 +25,10 @@
     turkishOn: true,
     englishOn: true,
     blurTurkish: false,
+    enColor: '#f8fbff',
+    trColor: '#dff7e6',
+    bgOpacity: 58,
+    textShadow: 'soft',
     hideNativeSubtitles: true,
     fontSize: 100,
     position: 'bottom',
@@ -62,11 +66,13 @@
     // Line translation for English-only videos.
     autoTrByStore: new WeakMap(),
     autoTranslations: new Map(),
-    // One in-flight line-translation request per store. A global flag used to
-    // block the next video's translation until the previous video's request
-    // finished (up to 20 s), which looked like "the Turkish line is missing".
-    pendingTranslationStores: new WeakSet(),
-    translationEpoch: new WeakMap(),
+    // Per-text in-flight tracking + bounded concurrency per store. Blocking an
+    // entire store on one in-flight request caused fast live sentences to be
+    // dropped while the previous sentence was still translating, leaving the
+    // Turkish line empty.
+    inFlightTranslations: new Set(),
+    inFlightCountByStore: new WeakMap(),
+    failedTranslationAt: new Map(),
     lastTranslateAt: 0,
     translationError: '',
     // Diagnostics: one small record of "where the pipeline currently is".
@@ -245,6 +251,10 @@
       englishOn: state.englishOn,
       turkishOn: state.turkishOn,
       blurTurkish: state.blurTurkish,
+      enColor: state.enColor,
+      trColor: state.trColor,
+      bgOpacity: state.bgOpacity,
+      textShadow: state.textShadow,
       hideNativeSubtitles: state.hideNativeSubtitles,
       fontSize: state.fontSize,
       position: state.position,
@@ -256,7 +266,7 @@
     const next = patch || {};
     const wasEnabled = state.enabled;
 
-    if (['enabled', 'englishOn', 'turkishOn', 'blurTurkish', 'hideNativeSubtitles', 'fontSize', 'position']
+    if (['enabled', 'englishOn', 'turkishOn', 'blurTurkish', 'enColor', 'trColor', 'bgOpacity', 'textShadow', 'hideNativeSubtitles', 'fontSize', 'position']
       .some((key) => Object.prototype.hasOwnProperty.call(next, key))) {
       state.settingsTouchedAt = Date.now();
     }
@@ -272,6 +282,18 @@
     }
     if (typeof next.blurTurkish === 'boolean') {
       state.blurTurkish = next.blurTurkish;
+    }
+    if (typeof next.enColor === 'string' && /^#[0-9a-f]{6}$/i.test(next.enColor)) {
+      state.enColor = next.enColor;
+    }
+    if (typeof next.trColor === 'string' && /^#[0-9a-f]{6}$/i.test(next.trColor)) {
+      state.trColor = next.trColor;
+    }
+    if (next.bgOpacity !== undefined && Number.isFinite(Number(next.bgOpacity))) {
+      state.bgOpacity = Math.min(100, Math.max(0, Number(next.bgOpacity)));
+    }
+    if (next.textShadow === 'none' || next.textShadow === 'soft' || next.textShadow === 'strong') {
+      state.textShadow = next.textShadow;
     }
     if (typeof next.hideNativeSubtitles === 'boolean') {
       state.hideNativeSubtitles = next.hideNativeSubtitles;
@@ -553,25 +575,51 @@
   }
 
   // Replaces the Turkish channel with the translations collected so far.
-  // Returns true when the channel actually changed, so callers do not render in
-  // a loop when nothing new arrived.
+  // Returns true when the channel actually changed (count OR cue content/timing),
+  // so live single-cue updates (1 -> 1) always re-render the Turkish line.
   function applyAutoTranslations(store) {
     const translated = buildTranslatedCues(store);
     if (!translated.length) {
       return false;
     }
 
-    const before = store.get(TR).length;
+    const prev = store.get(TR);
+    let changed = translated.length !== prev.length;
+    if (!changed) {
+      for (let i = 0; i < translated.length; i += 1) {
+        if (prev[i].text !== translated[i].text ||
+            prev[i].start !== translated[i].start ||
+            prev[i].end !== translated[i].end) {
+          changed = true;
+          break;
+        }
+      }
+    }
+
     store.set(TR, translated, { source: AUTO_TR_SOURCE });
     state.autoTrByStore.set(store, true);
-    return translated.length !== before;
+    return changed;
   }
 
-  // Only the current line and the next couple are requested. Translating a whole
-  // film up front would be thousands of requests and would still be ready long
-  // after the viewer moved on.
-  function translationCandidates(store, time) {
-    return DS.cueTranslate.pick(store.get(EN), time, state.autoTranslations, 3);
+  const MAX_CONCURRENT_TRANSLATIONS = 3;
+  const FAILED_RETRY_MS = 4000;
+
+  function buildTranslationSkipSet(now) {
+    const skip = new Set(state.inFlightTranslations);
+    for (const [text, failedAt] of state.failedTranslationAt.entries()) {
+      if (now - failedAt < FAILED_RETRY_MS) {
+        skip.add(text);
+      } else {
+        state.failedTranslationAt.delete(text);
+      }
+    }
+    return skip;
+  }
+
+  // Current line plus up to 5 upcoming lines (matches the worker's 6-cue
+  // parallel batch limit) so fast speech has translations ready in advance.
+  function translationCandidates(store, time, skipSet) {
+    return DS.cueTranslate.pick(store.get(EN), time, state.autoTranslations, 6, skipSet);
   }
 
   // True only while this store is still the one bound to that <video>. A late
@@ -611,51 +659,75 @@
     if (store.has(TR) && !isAutoTranslated(store)) {
       return;
     }
-    if (state.pendingTranslationStores.has(store)) {
+
+    const inFlightForStore = state.inFlightCountByStore.get(store) || 0;
+    if (inFlightForStore >= MAX_CONCURRENT_TRANSLATIONS) {
       return;
     }
 
     const now = Date.now();
-    if (!force && now - state.lastTranslateAt < 800) {
+    const time = Number(video && video.currentTime) || 0;
+    const skipSet = buildTranslationSkipSet(now);
+    const activeCue = store.at(EN, time);
+    const activeText = activeCue ? String(activeCue.text || '').trim() : '';
+    const urgent = Boolean(activeText && !state.autoTranslations.has(activeText) && !skipSet.has(activeText));
+
+    if (!force && !urgent && now - state.lastTranslateAt < 250) {
       return;
     }
 
-    const texts = translationCandidates(store, Number(video.currentTime) || 0);
+    const texts = translationCandidates(store, time, skipSet);
     if (!texts.length) {
       return;
     }
 
     state.lastTranslateAt = now;
-    state.pendingTranslationStores.add(store);
-    const epoch = (state.translationEpoch.get(store) || 0) + 1;
-    state.translationEpoch.set(store, epoch);
+    state.inFlightCountByStore.set(store, inFlightForStore + 1);
+    for (const text of texts) {
+      state.inFlightTranslations.add(text);
+    }
+
+    const releaseInFlight = () => {
+      for (const text of texts) {
+        state.inFlightTranslations.delete(text);
+      }
+      const remaining = Math.max(0, (state.inFlightCountByStore.get(store) || 1) - 1);
+      state.inFlightCountByStore.set(store, remaining);
+    };
 
     DS.messaging.send({ type: 'translate-cues', texts: texts }, 20000)
       .then((result) => {
-        state.pendingTranslationStores.delete(store);
-        if (!isCurrentStore(video, store) || state.translationEpoch.get(store) !== epoch) {
-          return;
-        }
+        releaseInFlight();
 
         const rows = result && Array.isArray(result.translations) ? result.translations : [];
         let added = 0;
+        const doneAt = Date.now();
 
         for (const row of rows) {
           const text = String((row && row.text) || '').trim();
           const tr = String((row && row.tr) || '').trim();
-          if (text && tr && !state.autoTranslations.has(text)) {
-            // Bounded cache: a long session across many videos must not grow
-            // this map without limit. Oldest entries are dropped first, and
-            // anything still on screen is re-requested if it comes back.
-            if (state.autoTranslations.size >= 4000) {
-              const oldest = state.autoTranslations.keys().next();
-              if (!oldest.done) {
-                state.autoTranslations.delete(oldest.value);
+          if (text && tr) {
+            state.failedTranslationAt.delete(text);
+            if (!state.autoTranslations.has(text)) {
+              // Bounded cache: a long session across many videos must not grow
+              // this map without limit. Oldest entries are dropped first, and
+              // anything still on screen is re-requested if it comes back.
+              if (state.autoTranslations.size >= 4000) {
+                const oldest = state.autoTranslations.keys().next();
+                if (!oldest.done) {
+                  state.autoTranslations.delete(oldest.value);
+                }
               }
+              state.autoTranslations.set(text, tr);
+              added += 1;
             }
-            state.autoTranslations.set(text, tr);
-            added += 1;
+          } else if (text) {
+            state.failedTranslationAt.set(text, doneAt);
           }
+        }
+
+        if (!isCurrentStore(video, store)) {
+          return;
         }
 
         if (!added) {
@@ -663,10 +735,10 @@
             ? 'Türkçe çeviri alınamadı.'
             : '';
           // A translation failure is reported but never escalated: the English
-          // line keeps rendering and the next tick retries.
+          // line keeps rendering and the next tick retries after backoff.
           setStage(store.has(EN) ? 'active' : 'waiting-subtitle', {
             error: state.translationError,
-            translated: false
+            translated: store.has(TR)
           });
           return;
         }
@@ -676,14 +748,25 @@
         if ((!store.has(TR) || isAutoTranslated(store)) && applyAutoTranslations(store)) {
           render(video);
         }
+
+        // If a new live cue or upcoming cues arrived while this request was
+        // running, immediately drain the next untranslated batch.
+        const currentCue = store.at(EN, Number(video.currentTime) || 0);
+        if (currentCue && !state.autoTranslations.has(String(currentCue.text || '').trim())) {
+          maybeTranslateCues(video, store, true);
+        }
       })
       .catch((error) => {
-        state.pendingTranslationStores.delete(store);
+        releaseInFlight();
+        const failAt = Date.now();
+        for (const text of texts) {
+          state.failedTranslationAt.set(text, failAt);
+        }
         if (!isCurrentStore(video, store)) {
           return;
         }
         state.translationError = String(error && error.message ? error.message : error);
-        setStage('active', { error: state.translationError, translated: false });
+        setStage('active', { error: state.translationError, translated: store.has(TR) });
       });
   }
 

@@ -34,12 +34,12 @@
   max-width: 100%;
   padding: 4px 12px;
   border-radius: 8px;
-  background: rgba(0, 0, 0, 0.58);
+  background: rgba(0, 0, 0, var(--dualsub-bg-opacity, 0.58));
   color: #ffffff;
   font-size: var(--dualsub-font-size, 16px);
   font-weight: 600;
   letter-spacing: 0.02em;
-  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.8);
+  text-shadow: var(--dualsub-text-shadow, 0 2px 4px rgba(0, 0, 0, 0.8));
   box-sizing: border-box;
   line-height: 1.2;
   white-space: normal;
@@ -55,13 +55,13 @@
 
 /* English: the prompt line - bold and full size. */
 .dualsub-line.en {
-  color: #f8fbff;
+  color: var(--dualsub-en-color, #f8fbff);
   font-weight: 700;
 }
 
 /* Turkish: the translation - smaller, quieter, never interactive unless blurred. */
 .dualsub-line.tr {
-  color: #dff7e6;
+  color: var(--dualsub-tr-color, #dff7e6);
   font-size: calc(var(--dualsub-font-size, 16px) * 0.78);
   font-weight: 500;
   opacity: 0.95;
@@ -388,7 +388,8 @@
 /* The extension reads the rendered captions and repeats them in its own two
    lines. Hiding the player's box with opacity keeps the DOM updating, so the
    capture does not stop when the box is no longer visible. */
-html.dualsub-youtube-dom .ytp-caption-window-container {
+html.dualsub-youtube-dom .ytp-caption-window-container,
+html.dualsub-own-captions .ytp-caption-window-container {
   opacity: 0 !important;
 }
 

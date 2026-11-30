@@ -384,6 +384,230 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     check('fetchWithTimeout aborts underlying AbortController', aborted, true);
   }
 
+  /* ---- 8. overlay appearance CSS custom properties ---- */
+  {
+    const styles = new Map();
+    const fakeOverlay = {
+      classList: { contains: () => false, add() {}, remove() {} },
+      style: { setProperty: (k, v) => styles.set(k, v) },
+      __dualsubEnglishLine: { textContent: '', appendChild() {}, classList: { add() {}, remove() {} } },
+      __dualsubTurkishLine: { textContent: '', classList: { add() {}, remove() {}, toggle() {} } },
+      __dualsubSignature: '',
+      __dualsubTurkishText: '',
+      __dualsubWords: [],
+      parentElement: null,
+      getBoundingClientRect: () => ({ top: 100, left: 100, right: 300, bottom: 140, width: 200, height: 40 })
+    };
+    const fakeDocEl = { appendChild() {}, classList: { toggle() {} } };
+    const sb = loadFiles(
+      ['shared/constants.js', 'shared/stemmer.js', 'content/words.js', 'content/overlay.js'],
+      {
+        innerWidth: 1280,
+        innerHeight: 720,
+        document: {
+          documentElement: fakeDocEl,
+          fullscreenElement: null,
+          createDocumentFragment: () => ({ appendChild() {} }),
+          createTextNode: (t) => ({ textContent: t }),
+          createElement: () => ({ className: '', textContent: '', dataset: {}, setAttribute() {}, classList: { toggle() {} } })
+        }
+      }
+    );
+    fakeOverlay.parentElement = fakeDocEl;
+    const fakeVideo = {
+      currentTime: 1,
+      getBoundingClientRect: () => ({ left: 0, top: 0, right: 1280, bottom: 720, width: 1280, height: 720 })
+    };
+    const fakeStore = {
+      has: () => true,
+      at: (kind) => ({ id: kind + ':1', start: 0, end: 5, text: kind === 'en' ? 'Hello world' : 'Merhaba dünya' })
+    };
+    sb.DualSub.overlay.updateOverlay(fakeOverlay, fakeVideo, fakeStore, {
+      enabled: true,
+      englishOn: true,
+      turkishOn: true,
+      enColor: '#ffee00',
+      trColor: '#00ffaa',
+      bgOpacity: 0,
+      textShadow: 'strong'
+    });
+    check('overlay applies custom EN color', styles.get('--dualsub-en-color'), '#ffee00');
+    check('overlay applies custom TR color', styles.get('--dualsub-tr-color'), '#00ffaa');
+    check('overlay sets background opacity to 0 (bar removed)', styles.get('--dualsub-bg-opacity'), '0');
+    checkTrue('overlay applies strong text shadow', /rgba\(0, 0, 0, 0\.95\)/.test(styles.get('--dualsub-text-shadow') || ''));
+  }
+
+  /* ---- 9. YouTube fast-speech overlap, rolling VTT/DOM & concurrent translation ---- */
+  {
+    const sb = loadFiles([
+      'shared/constants.js',
+      'shared/stemmer.js',
+      'shared/lang-detect.js',
+      'shared/sentence-builder.js',
+      'shared/parsers.js',
+      'shared/cue-model.js',
+      'shared/cue-translate.js',
+      'adaptors/registry.js',
+      'adaptors/youtube.js'
+    ], {
+      location: { hostname: 'www.youtube.com' },
+      document: {
+        querySelector: () => null,
+        documentElement: { classList: { add() {}, remove() {} } }
+      }
+    });
+
+    const B = sb.DualSub.sentenceBuilder;
+
+    // Rolling 2-line overlap stripping when YouTube scrolls off the first words
+    check('stripOverlap removes scrolled suffix of previously shown sentence',
+      B.stripOverlap(
+        'welcome back to the channel today we are going to build',
+        'hey guys welcome back to the channel today'
+      ),
+      'we are going to build');
+
+    check('stripOverlap drops lingering tail slice already shown',
+      B.stripOverlap(
+        'to the channel today',
+        'hey guys welcome back to the channel today'
+      ),
+      '');
+
+    // Internal sentence split during fast speech
+    const split = B.splitCompleted("That makes sense. Now look at this");
+    check('splitCompleted extracts finished sentence', split.done, ['That makes sense.']);
+    check('splitCompleted keeps start of next sentence', split.rest, 'Now look at this');
+
+    // Rolling 2-line YouTube WebVTT cleanup (no 10ms flash, no merged lines)
+    const rollingVtt = [
+      'WEBVTT',
+      '',
+      '00:00:01.000 --> 00:00:03.500',
+      'welcome to the video',
+      '',
+      '00:00:03.500 --> 00:00:03.510',
+      'welcome to the video',
+      '',
+      '00:00:03.510 --> 00:00:06.000',
+      'welcome to the video',
+      'today we build an app',
+      ''
+    ].join('\n');
+    const vttCues = sb.DualSub.parsers.parseVTT(rollingVtt);
+    check('rolling VTT drops 10ms flash and strips duplicate line',
+      vttCues.map((c) => c.text),
+      ['welcome to the video', 'today we build an app']);
+    checkTrue('rolling VTT cues do not overlap', vttCues[0].end <= vttCues[1].start);
+
+    // Overlapping json3 with tOffsetMs word timings produces crisp non-overlapping cues
+    const fastJson3 = JSON.stringify({
+      events: [
+        {
+          tStartMs: 1000,
+          dDurationMs: 4500,
+          segs: [
+            { utf8: 'First', tOffsetMs: 0 },
+            { utf8: ' sentence.', tOffsetMs: 300 },
+            { utf8: ' Second', tOffsetMs: 900 },
+            { utf8: ' sentence.', tOffsetMs: 1300 }
+          ]
+        },
+        {
+          tStartMs: 2600,
+          dDurationMs: 4000,
+          segs: [
+            { utf8: 'Third', tOffsetMs: 0 },
+            { utf8: ' one', tOffsetMs: 250 },
+            { utf8: ' fast!', tOffsetMs: 500 }
+          ]
+        }
+      ]
+    });
+    const jsonCues = sb.DualSub.parsers.parseJSON3(fastJson3);
+    check('fast json3 splits into 3 clean sentences',
+      jsonCues.map((c) => c.text),
+      ['First sentence.', 'Second sentence.', 'Third one fast!']);
+    checkTrue('fast json3 sentences have non-overlapping timings',
+      jsonCues[0].end <= jsonCues[1].start && jsonCues[1].end <= jsonCues[2].start);
+
+    // CueStore clamps overlapping ASR cues so binary search always picks the active line
+    const store = new sb.DualSub.CueStore();
+    store.set('en', [
+      { start: 1.0, end: 5.0, text: 'Old overlapping sentence.' },
+      { start: 2.0, end: 6.0, text: 'New active sentence.' },
+      { start: 3.0, end: 7.0, text: 'Latest fast sentence.' }
+    ], { source: 'youtube-asr' });
+    check('CueStore clamps overlapping cue ends', store.get('en')[0].end, 2.0);
+    check('CueStore.at returns latest active cue during fast speech',
+      store.at('en', 2.5).text, 'New active sentence.');
+    check('CueStore.at advances cleanly without jumping back',
+      store.at('en', 3.5).text, 'Latest fast sentence.');
+
+    // cueTranslate.pick skips in-flight texts so sentence 2 translates immediately
+    const inFlight = new Set(['Line one.']);
+    const picked = sb.DualSub.cueTranslate.pick(
+      [
+        { start: 0, end: 2, text: 'Line one.' },
+        { start: 2, end: 4, text: 'Line two.' },
+        { start: 4, end: 6, text: 'Line two.' },
+        { start: 6, end: 8, text: 'Line three.' }
+      ],
+      0.5,
+      new Map(),
+      6,
+      inFlight
+    );
+    check('cueTranslate.pick skips in-flight text and deduplicates upcoming lines',
+      picked, ['Line two.', 'Line three.']);
+
+    // Live YouTube DOM watcher: fast rolling 2-line speech splits cleanly without duplicating
+    const liveLayer = {
+      text: 'First sentence. Second',
+      querySelectorAll() {
+        return [{ textContent: this.text }];
+      }
+    };
+    const liveSb = loadFiles([
+      'shared/constants.js',
+      'shared/stemmer.js',
+      'shared/lang-detect.js',
+      'shared/sentence-builder.js',
+      'shared/parsers.js',
+      'shared/cue-model.js',
+      'adaptors/registry.js',
+      'adaptors/youtube.js'
+    ], {
+      location: { hostname: 'www.youtube.com' },
+      document: {
+        querySelector: (sel) => (sel === '.ytp-caption-window-container' ? liveLayer : null),
+        documentElement: { classList: { add() {}, remove() {} } }
+      }
+    });
+    const emittedLive = [];
+    const liveAttached = await liveSb.DualSub.adaptorRegistry.attachBest(
+      { textTracks: [], currentTime: 10 },
+      {
+        emit(event, payload) {
+          if (event === 'cues' && payload.cues.length) {
+            emittedLive.push(payload.cues[0].text);
+          }
+        },
+        getSetting: () => true
+      }
+    );
+    await sleep(220);
+    check('live DOM splits finished sentence when fast speech paints two at once',
+      emittedLive[0], 'First sentence.');
+    liveLayer.text = 'sentence. Second part ends here.';
+    await sleep(220);
+    check('live DOM strips rolled suffix and emits only second sentence',
+      emittedLive[1], 'Second part ends here.');
+    if (liveAttached) {
+      liveAttached.detach();
+    }
+  }
+
   console.log('');
   console.log(checks + ' kontrol, ' + failures + ' başarısız.');
   if (failures) {

@@ -170,8 +170,64 @@
     return parseBlocks(text, []);
   }
 
+  // YouTube's auto-generated WebVTT uses a rolling 2-line window: each cue
+  // repeats the previous cue's line above the new line, and inserts 10 ms
+  // transition cues carrying only the repeated line. Without deduplicating
+  // those overlaps, fast speech mashes two sentences together and flashes
+  // duplicate text between cues.
+  function cleanRollingVTT(cues) {
+    if (!Array.isArray(cues) || cues.length < 2) {
+      return cues || [];
+    }
+
+    const out = [];
+    for (let i = 0; i < cues.length; i += 1) {
+      const cue = cues[i];
+      if (!cue || !cue.text) {
+        continue;
+      }
+
+      const duration = cue.end - cue.start;
+      const prev = out.length ? out[out.length - 1] : null;
+
+      // Drop ultra-short (<= 50 ms) transition flashes that merely repeat the
+      // previous cue or a suffix of it.
+      if (prev && duration <= 0.05 && cue.start <= prev.end + 0.15) {
+        const strippedFlash = DS.sentenceBuilder && typeof DS.sentenceBuilder.stripOverlap === 'function'
+          ? DS.sentenceBuilder.stripOverlap(cue.text, prev.text)
+          : (cue.text === prev.text ? '' : cue.text);
+        if (!strippedFlash) {
+          continue;
+        }
+      }
+
+      let text = cue.text;
+      if (prev && cue.start <= prev.end + 0.3 &&
+          DS.sentenceBuilder && typeof DS.sentenceBuilder.stripOverlap === 'function') {
+        const stripped = DS.sentenceBuilder.stripOverlap(text, prev.text);
+        if (!stripped) {
+          // Exact or contained repetition: extend the previous cue slightly if
+          // it's contiguous and skip creating a duplicate flashing cue.
+          if (cue.start <= prev.end + 0.1) {
+            prev.end = Math.max(prev.end, cue.end);
+          }
+          continue;
+        }
+        text = stripped;
+      }
+
+      if (prev && prev.end > cue.start) {
+        prev.end = cue.start;
+      }
+
+      out.push({ start: cue.start, end: cue.end, text: text });
+    }
+
+    return out;
+  }
+
   function parseVTT(text) {
-    return parseBlocks(text, VTT_BLOCK_PREFIXES);
+    return cleanRollingVTT(parseBlocks(text, VTT_BLOCK_PREFIXES));
   }
 
   // YouTube's timedtext endpoint answers in formats the VTT/SRT parsers do not
@@ -185,7 +241,19 @@
   // used when it is loaded (it always is in the content script).
   function groupSentences(cues) {
     if (DS.sentenceBuilder) {
-      return DS.sentenceBuilder.group(cues, { maxWords: 20 });
+      return DS.sentenceBuilder.group(cues, { maxWords: 16, joinGap: 1.0 });
+    }
+    return cues;
+  }
+
+  // YouTube ASR events carry a 3-5 s rolling display duration that extends well
+  // past the next event's start. Clamping raw cue ends before grouping keeps
+  // gap detection accurate and prevents consecutive sentences from overlapping.
+  function clampOverlaps(cues) {
+    for (let i = 0; i < cues.length - 1; i += 1) {
+      if (cues[i].end > cues[i + 1].start && cues[i + 1].start > cues[i].start) {
+        cues[i].end = cues[i + 1].start;
+      }
     }
     return cues;
   }
@@ -206,30 +274,51 @@
         continue;
       }
 
-      const raw = event.segs
-        .map((seg) => String((seg && seg.utf8) == null ? '' : seg.utf8))
-        .join('')
-        .replace(/\n+/g, ' ');
-      const cueText = cleanCueText(raw);
-      if (!cueText) {
+      const baseStart = Number(event.tStartMs) / 1000;
+      const rawDuration = Number(event.dDurationMs) / 1000;
+      if (!Number.isFinite(baseStart) || baseStart < 0) {
+        continue;
+      }
+      const eventEnd = baseStart + (Number.isFinite(rawDuration) && rawDuration > 0 ? rawDuration : 0.001);
+
+      // When segments carry individual `tOffsetMs` offsets (YouTube ASR word
+      // timings), emit per-segment cues so sentence boundaries inside a fast
+      // rolling event keep exact timestamps instead of collapsing onto baseStart.
+      const timedSegs = event.segs
+        .map((seg) => ({
+          text: cleanCueText(String((seg && seg.utf8) == null ? '' : seg.utf8).replace(/\n+/g, ' ')),
+          offset: seg && Number.isFinite(Number(seg.tOffsetMs)) ? Number(seg.tOffsetMs) / 1000 : null
+        }))
+        .filter((seg) => seg.text);
+
+      if (!timedSegs.length) {
         continue;
       }
 
-      const start = Number(event.tStartMs) / 1000;
-      const duration = Number(event.dDurationMs) / 1000;
-      if (!Number.isFinite(start) || start < 0) {
-        continue;
+      const hasOffsets = timedSegs.length > 1 && timedSegs.some((seg) => seg.offset !== null && seg.offset > 0);
+      if (hasOffsets) {
+        for (let i = 0; i < timedSegs.length; i += 1) {
+          const segStart = baseStart + (timedSegs[i].offset || 0);
+          const nextOffset = i + 1 < timedSegs.length && timedSegs[i + 1].offset !== null
+            ? baseStart + timedSegs[i + 1].offset
+            : eventEnd;
+          const segEnd = Math.max(segStart + 0.05, Math.min(eventEnd, nextOffset));
+          cues.push({ start: segStart, end: segEnd, text: timedSegs[i].text });
+        }
+      } else {
+        const raw = event.segs
+          .map((seg) => String((seg && seg.utf8) == null ? '' : seg.utf8))
+          .join('')
+          .replace(/\n+/g, ' ');
+        const cueText = cleanCueText(raw);
+        if (cueText) {
+          cues.push({ start: baseStart, end: eventEnd, text: cueText });
+        }
       }
-
-      cues.push({
-        start: start,
-        end: start + (Number.isFinite(duration) && duration > 0 ? duration : 0.001),
-        text: cueText
-      });
     }
 
     cues.sort((left, right) => left.start - right.start);
-    return groupSentences(cues);
+    return groupSentences(clampOverlaps(cues));
   }
 
   function parseSRV3(text) {
@@ -258,7 +347,7 @@
     }
 
     cues.sort((left, right) => left.start - right.start);
-    return groupSentences(cues);
+    return groupSentences(clampOverlaps(cues));
   }
 
   function parseTTMLTime(value, tickRate) {

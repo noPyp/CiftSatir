@@ -179,14 +179,33 @@
       return '';
     }
 
-    // Segments are the visible pieces; joining their text keeps words intact
-    // where the player splits a sentence across styled spans.
-    const segments = Array.from(container.querySelectorAll('.ytp-caption-segment'))
-      .map((el) => cleanText(el.textContent))
-      .filter(Boolean);
+    // Read visual lines separately when available so words across two rolling
+    // caption rows never fuse together without a space.
+    if (typeof container.querySelectorAll === 'function') {
+      const visualLines = Array.from(container.querySelectorAll('.caption-visual-line'))
+        .map((line) => {
+          const parts = line && typeof line.querySelectorAll === 'function'
+            ? Array.from(line.querySelectorAll('.ytp-caption-segment'))
+              .map((el) => cleanText(el.textContent))
+              .filter(Boolean)
+            : [];
+          return parts.length ? parts.join(' ') : cleanText(line && line.textContent);
+        })
+        .filter(Boolean);
 
-    if (segments.length) {
-      return segments.join(' ').replace(/\s+/g, ' ').trim();
+      if (visualLines.length) {
+        return visualLines.join(' ').replace(/\s+/g, ' ').trim();
+      }
+
+      // Segments are the visible pieces; joining their text keeps words intact
+      // where the player splits a sentence across styled spans.
+      const segments = Array.from(container.querySelectorAll('.ytp-caption-segment'))
+        .map((el) => cleanText(el.textContent))
+        .filter(Boolean);
+
+      if (segments.length) {
+        return segments.join(' ').replace(/\s+/g, ' ').trim();
+      }
     }
 
     return cleanText(container.innerText || '');
@@ -221,15 +240,20 @@
   // Auto captions are repainted fragment by fragment. These constants decide
   // when the open fragment is a finished sentence:
   //   terminal punctuation  -> immediately
-  //   a pause in repainting -> after IDLE
-  //   a new burst of speech -> the previous fragment is closed
-  //   too many words        -> hard cap so an unpunctuated monologue still moves
+  //   a pause in repainting -> after IDLE_COMMIT_MS
+  //   a new burst of speech -> after PAUSE_COMMIT_MS, previous fragment closes
+  //   continuous speech     -> after MAX_BUFFER_AGE_MS (with >= 6 words) or
+  //                            clause break (>= 10 words) or MAX_SENTENCE_WORDS
   // A finished sentence is held briefly after the caption box empties, so a
   // short unpunctuated line is readable instead of flashing for one tick.
-  const IDLE_COMMIT_MS = 1600;
-  const PAUSE_COMMIT_MS = 1200;
-  const CLEAR_HOLD_MS = 900;
-  const MAX_SENTENCE_WORDS = 22;
+  const POLL_MS = 120;
+  const IDLE_COMMIT_MS = 750;
+  const PAUSE_COMMIT_MS = 700;
+  const CLEAR_HOLD_MS = 700;
+  const MAX_SENTENCE_WORDS = 14;
+  const CLAUSE_COMMIT_WORDS = 10;
+  const MAX_BUFFER_AGE_MS = 2800;
+  const MIN_AGE_COMMIT_WORDS = 6;
 
   function watchRenderedCaptions(video, ctx) {
     const builder = DS.sentenceBuilder;
@@ -243,18 +267,27 @@
     // The sentence currently being assembled (not on screen yet).
     let buffer = '';
     let bufferStart = 0;
+    let bufferOpenedAt = 0;
     let bufferKind = null;
     let lastChangeAt = 0;
 
-    // What is actually on screen, per channel. Repainted lines can still contain
-    // the already-shown sentence, so it is removed before buffering.
+    // Recent published lines per channel (last 2). YouTube's rolling 2-line
+    // caption window keeps the tail of an already-shown sentence visible while
+    // the next line starts, so partial suffix overlaps must be stripped against
+    // recent published lines to prevent collisions and rapid re-commits.
     const publishedByKind = {};
+    const recentPublishedByKind = {};
     let holdClearKind = null;
     let holdClearAt = 0;
 
     const currentTime = () => Number(video.currentTime) || 0;
 
     const publish = (kind, text, start) => {
+      const cleaned = String(text || '').replace(/\s+/g, ' ').trim();
+      if (!cleaned) {
+        return;
+      }
+      // Do not flash identical text back-to-back unless re-anchoring after seek.
       const now = currentTime();
       const from = Number.isFinite(start) && start >= 0
         ? Math.min(start, now)
@@ -270,12 +303,20 @@
         nativeHidden = true;
         acquireNativeHide();
       }
-      publishedByKind[kind] = text;
+      publishedByKind[kind] = cleaned;
+      const history = recentPublishedByKind[kind] || [];
+      if (history[history.length - 1] !== cleaned) {
+        history.push(cleaned);
+        if (history.length > 2) {
+          history.shift();
+        }
+        recentPublishedByKind[kind] = history;
+      }
       holdClearKind = null;
       holdClearAt = 0;
       ctx.emit('cues', {
         kind: kind,
-        cues: [{ start: from, end: lastEnd, text: text }],
+        cues: [{ start: from, end: lastEnd, text: cleaned }],
         source: 'youtube-dom',
         confidence: 'live'
       });
@@ -283,6 +324,7 @@
 
     const clear = (kind) => {
       publishedByKind[kind] = '';
+      recentPublishedByKind[kind] = [];
       if (lastKind === kind) {
         lastKind = null;
       }
@@ -292,6 +334,7 @@
     const dropBuffer = () => {
       buffer = '';
       bufferStart = 0;
+      bufferOpenedAt = 0;
       bufferKind = null;
     };
 
@@ -307,8 +350,20 @@
     };
 
     const stripShown = (text, kind) => {
-      const previous = publishedByKind[kind] || '';
-      return previous ? builder.removePrefix(text, previous) : text;
+      const history = recentPublishedByKind[kind] || [];
+      if (!history.length) {
+        return text;
+      }
+      let result = text;
+      const strip = typeof builder.stripOverlap === 'function'
+        ? builder.stripOverlap
+        : builder.removePrefix;
+      // Strip against the latest published line first, then the one before it
+      // (covers YouTube's 2-line rolling box where the previous line lingers).
+      for (let i = history.length - 1; i >= 0 && result; i -= 1) {
+        result = strip(result, history[i]);
+      }
+      return result;
     };
 
     const tick = () => {
@@ -376,15 +431,22 @@
       const kind = verdict.lang === 'tr' ? TR : EN;
 
       if (text === lastText) {
+        // Commit unpunctuated lines promptly once repainting pauses, or when
+        // continuous speech has been buffered long enough to stay readable.
+        if (buffer) {
+          const wordsNow = builder.wordCount(buffer);
+          const idleReady = now - lastChangeAt >= IDLE_COMMIT_MS && wordsNow >= 2;
+          const ageReady = bufferOpenedAt && now - bufferOpenedAt >= MAX_BUFFER_AGE_MS && wordsNow >= MIN_AGE_COMMIT_WORDS;
+          if (idleReady || ageReady) {
+            commit();
+            return;
+          }
+        }
         // The player still paints the same caption, but the playhead can have
         // moved outside the cue published for it (typically after seeking
         // backwards). Re-publishing re-anchors the start time; without this the
         // store had no cue at the new position and the subtitle vanished until
         // YouTube happened to change the text.
-        if (buffer && now - lastChangeAt >= IDLE_COMMIT_MS) {
-          commit();
-          return;
-        }
         if (lastKind && (at < lastStart - 0.1 || at > lastEnd - 0.5)) {
           const shown = publishedByKind[lastKind];
           if (shown) {
@@ -412,6 +474,12 @@
       // punctuated, but it is over.
       if (buffer && gap >= PAUSE_COMMIT_MS && builder.wordCount(buffer) >= 2) {
         commit();
+        // Re-strip against the sentence we just published so shared rolling
+        // words are not buffered twice.
+        fragment = stripShown(text, kind);
+        if (!fragment) {
+          return;
+        }
       }
       if (buffer && bufferKind && bufferKind !== kind) {
         commit();
@@ -420,17 +488,48 @@
       if (!buffer) {
         buffer = fragment;
         bufferStart = Math.max(0, at - 0.25);
+        bufferOpenedAt = now;
         bufferKind = kind;
       } else {
         buffer = builder.append(buffer, fragment);
       }
 
-      if (builder.isTerminal(buffer) || builder.wordCount(buffer) >= MAX_SENTENCE_WORDS) {
+      // Fast speech can paint the end of sentence 1 AND the start of sentence 2
+      // in a single tick. Publish the finished sentence immediately and keep
+      // the start of sentence 2 in the buffer so the two never collide.
+      if (typeof builder.splitCompleted === 'function') {
+        const split = builder.splitCompleted(buffer);
+        if (split.done.length) {
+          const finished = split.done[split.done.length - 1];
+          const start = bufferStart;
+          const k = bufferKind || kind;
+          if (split.rest) {
+            buffer = split.rest;
+            bufferStart = Math.max(0, at - 0.15);
+            bufferOpenedAt = now;
+            bufferKind = k;
+          } else {
+            dropBuffer();
+          }
+          publish(k, finished, start);
+          if (buffer && builder.isTerminal(buffer)) {
+            commit();
+          }
+          return;
+        }
+      }
+
+      const count = builder.wordCount(buffer);
+      const clauseReady = count >= CLAUSE_COMMIT_WORDS &&
+        typeof builder.isClauseEnd === 'function' && builder.isClauseEnd(buffer);
+      const ageReady = bufferOpenedAt && now - bufferOpenedAt >= MAX_BUFFER_AGE_MS && count >= MIN_AGE_COMMIT_WORDS;
+
+      if (builder.isTerminal(buffer) || count >= MAX_SENTENCE_WORDS || clauseReady || ageReady) {
         commit();
       }
     };
 
-    timer = global.setInterval(tick, 250);
+    timer = global.setInterval(tick, POLL_MS);
 
     return {
       detach: () => {

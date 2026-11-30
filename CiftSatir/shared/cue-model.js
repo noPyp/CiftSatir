@@ -38,26 +38,85 @@
     }
 
     cues.sort((a, b) => a.start - b.start || a.end - b.end);
-    return cues;
+
+    // Resolve overlapping and back-to-back duplicate cues. YouTube ASR tracks
+    // routinely keep a rolling cue's `end` 2-4 seconds past the next cue's
+    // `start`; without clamping, binary search can land on an older cue during
+    // fast speech and jump backwards/forwards between overlapping lines.
+    const clean = [];
+    for (const cue of cues) {
+      const prev = clean.length ? clean[clean.length - 1] : null;
+      if (!prev) {
+        clean.push(cue);
+        continue;
+      }
+
+      if (prev.text === cue.text && cue.start <= prev.end + 0.05) {
+        prev.end = Math.max(prev.end, cue.end);
+        continue;
+      }
+
+      if (cue.start === prev.start) {
+        // Simultaneous distinct cues (e.g. two speakers in an SRT): combine
+        // onto one clean cue so neither disappears and timings stay disjoint.
+        if (!prev.text.includes(cue.text)) {
+          prev.text = prev.text + ' ' + cue.text;
+        }
+        prev.end = Math.max(prev.end, cue.end);
+        continue;
+      }
+
+      if (prev.end > cue.start) {
+        prev.end = cue.start;
+      }
+
+      if (prev.end <= prev.start) {
+        clean[clean.length - 1] = cue;
+      } else {
+        clean.push(cue);
+      }
+    }
+
+    return clean;
   }
 
-  // Binary search for the cue covering `time`. Called on every timeupdate
-  // (~4x/sec) against tracks that can hold >1500 cues, so a linear scan is
-  // worth avoiding.
+  // Binary search for the latest cue covering `time` (`start <= time < end`).
+  // Called on every timeupdate (~4x/sec) against tracks that can hold >1500
+  // cues, so a linear scan is worth avoiding. Using upper-bound search on
+  // `start` guarantees deterministic results even if a caller passes raw
+  // overlapping cues directly.
   function findIndexAt(cues, time) {
+    if (!Array.isArray(cues) || !cues.length) {
+      return -1;
+    }
+
     let low = 0;
     let high = cues.length - 1;
+    let candidate = -1;
 
     while (low <= high) {
       const mid = (low + high) >> 1;
-      const cue = cues[mid];
-
-      if (time < cue.start) {
-        high = mid - 1;
-      } else if (time >= cue.end) {
+      if (cues[mid].start <= time) {
+        candidate = mid;
         low = mid + 1;
       } else {
-        return mid;
+        high = mid - 1;
+      }
+    }
+
+    if (candidate === -1) {
+      return -1;
+    }
+
+    if (time < cues[candidate].end) {
+      return candidate;
+    }
+
+    // Fallback for callers that pass un-normalized overlapping cues: walk back
+    // a couple of entries in case an earlier cue extends past a short cue.
+    for (let i = candidate - 1; i >= 0 && i >= candidate - 4; i -= 1) {
+      if (time >= cues[i].start && time < cues[i].end) {
+        return i;
       }
     }
 

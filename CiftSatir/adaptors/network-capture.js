@@ -439,9 +439,12 @@
   }
 
   if (isYouTube()) {
-    // The caption list appears after the player boots, and SPA navigation
-    // replaces it without a page load. The tick is cheap (an empty early return
-    // when there is no video) and every track URL is fetched at most once.
+    // Run quickly on startup and on YouTube SPA navigations instead of waiting
+    // 4 full seconds for the first interval tick (which forced the first lines
+    // through the slower DOM fallback and then swapped sources mid-sentence).
+    // The periodic interval remains as a safety net for lazily booted players.
+    setTimeout(harvestYouTube, 200);
+    window.addEventListener('yt-navigate-finish', () => setTimeout(harvestYouTube, 250));
     setInterval(harvestYouTube, 4000);
   }
 })();

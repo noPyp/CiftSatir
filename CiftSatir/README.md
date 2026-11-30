@@ -408,6 +408,15 @@ Türkçe SRT desteği, `parsers.js` TTML/DFXP ve ASS/SSA ayrıştırıcıları,
 modu, yıldızlı kelime alt çizgisi ve popup üzerinden Anki (`.tsv`) / JSON dışa
 aktarma.
 
+YouTube akıcılık ve çeviri iyileştirmeleri: çakışan ASR zaman aralıklarının
+kırpılması (`cue-model.js`, `sentence-builder.js`), 2 satırlı kayan YouTube
+VTT/DOM altyazılarında çakışma ve anlık tekrar temizliği (`stripOverlap`,
+`cleanRollingVTT`, `json3` `tOffsetMs` kelime zamanlaması), noktalama içermeyen
+konuşmalarda daha hızlı ve dengeli yayınlama (`youtube.js`), YouTube video
+açılışında ve SPA geçişlerinde anında altyazı yakalama (`network-capture.js`),
+eşzamanlı 6 satır önceden çeviri ve takılan/atlanan Türkçe satırların giderilmesi
+(`content.js`, `cue-translate.js`).
+
 Sırada: gerçek YouTube sayfasında CC açıkken elle doğrulama; kullanıcının
 bildireceği ek hataların giderilmesi; istenirse bulut senkronizasyonu.
 

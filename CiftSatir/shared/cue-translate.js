@@ -9,6 +9,7 @@
   // browser (test/cue-translate-check.js).
 
   const MAX_TEXT_LENGTH = 400;
+  const LOOKAHEAD_SECONDS = 40;
 
   function textOf(cue) {
     return String((cue && cue.text) || '').trim();
@@ -22,6 +23,16 @@
       return String(translated.get(text) || '');
     }
     return String(translated[text] || '');
+  }
+
+  function isSkipped(skipSet, text) {
+    if (!skipSet || !text) {
+      return false;
+    }
+    if (typeof skipSet.has === 'function') {
+      return skipSet.has(text);
+    }
+    return Boolean(skipSet[text]);
   }
 
   // Rebuilds the Turkish channel from whatever translations exist. Timings are
@@ -47,12 +58,13 @@
   }
 
   // The current line plus a short look-ahead. Lines that already have a
-  // translation, empty lines and very long lines (a whole paragraph in one cue)
-  // are skipped rather than slowing every other line down.
-  function pick(englishCues, time, translated, limit) {
+  // translation, empty lines, in-flight lines and very long lines (a whole
+  // paragraph in one cue) are skipped rather than slowing every other line down.
+  function pick(englishCues, time, translated, limit, skipSet) {
     const now = Number(time) || 0;
     const max = Number(limit) > 0 ? Number(limit) : 3;
     const out = [];
+    const seen = new Set();
 
     for (const cue of englishCues || []) {
       if (!cue) {
@@ -63,7 +75,7 @@
         continue;
       }
 
-      if (Number(cue.start) > now + 25) {
+      if (Number(cue.start) > now + LOOKAHEAD_SECONDS) {
         break;
       }
 
@@ -72,10 +84,11 @@
         continue;
       }
 
-      if (lookup(translated, text)) {
+      if (seen.has(text) || lookup(translated, text) || isSkipped(skipSet, text)) {
         continue;
       }
 
+      seen.add(text);
       out.push(text);
       if (out.length >= max) {
         break;
