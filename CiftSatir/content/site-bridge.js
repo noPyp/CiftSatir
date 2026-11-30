@@ -24,19 +24,69 @@
 
   let syncTimer = 0;
   let siteSeen = false;
+  let allowed = false;
+  let greeted = false;
+
+  function normalizeOrigin(raw) {
+    const value = String(raw || '').trim();
+    if (!value || value === 'null') {
+      return '';
+    }
+    try {
+      return new URL(value).origin;
+    } catch (error) {
+      return value.replace(/\/+$/, '');
+    }
+  }
+
+  function isLocalOrFilePage() {
+    const loc = global.location || {};
+    const origin = String(loc.origin || '');
+    const proto = String(loc.protocol || '');
+
+    // Real file:// pages have protocol === 'file:' and opaque origin 'null'.
+    // A sandboxed https:// iframe also has origin 'null' but protocol 'https:',
+    // so checking protocol first prevents sandboxed third-party frames from
+    // impersonating the local learning site.
+    if (proto) {
+      if (proto === 'file:') {
+        return true;
+      }
+    } else if (!origin || origin === 'null') {
+      // Minimal test sandboxes that only provide location.origin = 'null'.
+      return true;
+    }
+
+    const norm = normalizeOrigin(origin);
+    return /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i.test(norm);
+  }
 
   // file:// pages report the opaque origin "null", which is not a valid
   // targetOrigin. The message never leaves this window, so "*" is safe there.
   function targetOrigin() {
-    const origin = global.location.origin;
+    const origin = global.location && global.location.origin;
     return !origin || origin === 'null' ? '*' : origin;
   }
 
   function post(message) {
+    if (!allowed) {
+      return;
+    }
     try {
       global.postMessage(Object.assign({ source: SOURCE_EXT }, message), targetOrigin());
     } catch (error) {
       // A failed post must not break the page.
+    }
+  }
+
+  function activateBridge() {
+    if (allowed) {
+      return;
+    }
+    allowed = true;
+    if (!greeted) {
+      greeted = true;
+      post({ type: 'hello' });
     }
   }
 
@@ -105,6 +155,9 @@
   }
 
   function isSiteEvent(event) {
+    if (!allowed) {
+      return false;
+    }
     if (event.source !== global) {
       return false;
     }
@@ -165,13 +218,32 @@
     }
   });
 
-  // Wake the site if it loaded before this content script did. The site bridge
-  // answers a greeting with its own snapshot.
-  post({ type: 'hello' });
+  // Only activate on the local learning site (localhost / 127.0.0.1 / file://)
+  // or a custom origin explicitly saved in settings. Ordinary web pages
+  // (YouTube, Netflix, third-party sites) never receive a greeting and cannot
+  // read or mutate the vocabulary library via postMessage.
+  if (isLocalOrFilePage()) {
+    activateBridge();
+  } else if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local &&
+    DS.constants && DS.constants.STORAGE_SETTINGS) {
+    const pageOrigin = normalizeOrigin(global.location && global.location.origin);
+    if (pageOrigin) {
+      Promise.resolve(chrome.storage.local.get(DS.constants.STORAGE_SETTINGS))
+        .then((stored) => {
+          const settings = stored && stored[DS.constants.STORAGE_SETTINGS];
+          const configured = settings && settings.siteUrl ? normalizeOrigin(settings.siteUrl) : '';
+          if (configured && configured === pageOrigin) {
+            activateBridge();
+          }
+        })
+        .catch(() => {});
+    }
+  }
 
   DS.siteBridge = {
     sync: sendSync,
     available: () => siteSeen,
+    isAllowed: () => allowed,
     targetOrigin: targetOrigin
   };
 })(typeof self !== 'undefined' ? self : this);

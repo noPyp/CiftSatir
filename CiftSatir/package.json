@@ -1,0 +1,12 @@
+{
+  "name": "ciftsatir",
+  "version": "1.6.0",
+  "private": true,
+  "description": "İngilizce öğrenmek için çift altyazı tarayıcı eklentisi (Chromium / Opera GX MV3)",
+  "scripts": {
+    "test": "npm run test:unit && node test/popup-check.js && node test/youtube-harvest-check.js && node test/players-check.js",
+    "test:unit": "node test/parser-check.js && node test/worker-check.js && node test/load-order-check.js && node test/lang-check.js && node test/bridge-check.js && node test/ui-check.js && node test/cue-translate-check.js && node test/adaptor-check.js && node test/roadmap-check.js",
+    "test:live": "node test/live-check.js && node test/lifecycle-check.js && node test/live-youtube-dom.js && node test/live-netflix-dom.js",
+    "test:network": "node test/network-check.js"
+  }
+}

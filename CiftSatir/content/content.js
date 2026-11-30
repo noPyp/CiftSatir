@@ -24,17 +24,13 @@
     enabled: true,
     turkishOn: true,
     englishOn: true,
+    blurTurkish: false,
     hideNativeSubtitles: true,
     fontSize: 100,
     position: 'bottom',
-    // Appearance (popup > Görünüm)
-    enColor: '#f8fbff',
-    trColor: '#dff7e6',
-    hoverColor: '#38bdf8',
-    bgOn: true,
-    bgOpacity: 58,
-    outline: true,
     siteUrl: 'http://127.0.0.1:5173/',
+    starredKeys: new Set(),
+    lastClickedSpan: null,
     pausedByPanel: false,
     activeVideo: null,
     attachedVideos: new Set(),
@@ -248,26 +244,19 @@
       enabled: state.enabled,
       englishOn: state.englishOn,
       turkishOn: state.turkishOn,
+      blurTurkish: state.blurTurkish,
       hideNativeSubtitles: state.hideNativeSubtitles,
       fontSize: state.fontSize,
       position: state.position,
-      enColor: state.enColor,
-      trColor: state.trColor,
-      hoverColor: state.hoverColor,
-      bgOn: state.bgOn,
-      bgOpacity: state.bgOpacity,
-      outline: state.outline
+      starredKeys: state.starredKeys
     };
   }
-
-  const APPEARANCE_COLORS = ['enColor', 'trColor', 'hoverColor'];
 
   function applySettings(patch) {
     const next = patch || {};
     const wasEnabled = state.enabled;
 
-    if (['enabled', 'englishOn', 'turkishOn', 'hideNativeSubtitles', 'fontSize', 'position',
-      'enColor', 'trColor', 'hoverColor', 'bgOn', 'bgOpacity', 'outline']
+    if (['enabled', 'englishOn', 'turkishOn', 'blurTurkish', 'hideNativeSubtitles', 'fontSize', 'position']
       .some((key) => Object.prototype.hasOwnProperty.call(next, key))) {
       state.settingsTouchedAt = Date.now();
     }
@@ -281,6 +270,9 @@
     if (typeof next.turkishOn === 'boolean') {
       state.turkishOn = next.turkishOn;
     }
+    if (typeof next.blurTurkish === 'boolean') {
+      state.blurTurkish = next.blurTurkish;
+    }
     if (typeof next.hideNativeSubtitles === 'boolean') {
       state.hideNativeSubtitles = next.hideNativeSubtitles;
     }
@@ -289,20 +281,6 @@
     }
     if (next.position === 'bottom' || next.position === 'middle' || next.position === 'top') {
       state.position = next.position;
-    }
-    for (const key of APPEARANCE_COLORS) {
-      if (typeof next[key] === 'string' && /^#[0-9a-f]{6}$/i.test(next[key])) {
-        state[key] = next[key];
-      }
-    }
-    if (typeof next.bgOn === 'boolean') {
-      state.bgOn = next.bgOn;
-    }
-    if (next.bgOpacity !== undefined && Number.isFinite(Number(next.bgOpacity))) {
-      state.bgOpacity = Math.min(100, Math.max(0, Number(next.bgOpacity)));
-    }
-    if (typeof next.outline === 'boolean') {
-      state.outline = next.outline;
     }
     if (typeof next.siteUrl === 'string' && next.siteUrl) {
       state.siteUrl = next.siteUrl;
@@ -461,9 +439,30 @@
       return;
     }
 
-    // The display form keeps its original casing and apostrophes ("Don't"),
-    // while the service worker normalises it for the storage key.
-    const word = (span.textContent || span.dataset.word || '').trim();
+    // Clear previous phrase highlight on the current overlay.
+    const allWords = Array.isArray(overlay.__dualsubWords) ? overlay.__dualsubWords : [];
+    for (const el of allWords) {
+      el.classList.remove('is-phrase-selected');
+    }
+
+    // Shift+click selects a contiguous 2-4 word phrase (phrasal verbs / idioms
+    // such as "give up", "figure out", "take for granted") between the previous
+    // clicked word and the current word on the same line.
+    let word = (span.textContent || span.dataset.word || '').trim();
+    if (event.shiftKey && state.lastClickedSpan && state.lastClickedSpan !== span &&
+      allWords.length && allWords.includes(state.lastClickedSpan) && allWords.includes(span)) {
+      const a = allWords.indexOf(state.lastClickedSpan);
+      const b = allWords.indexOf(span);
+      const from = Math.min(a, b);
+      const to = Math.max(a, b);
+      if (to - from >= 1 && to - from <= 3) {
+        const slice = allWords.slice(from, to + 1);
+        slice.forEach((el) => el.classList.add('is-phrase-selected'));
+        word = slice.map((el) => (el.textContent || el.dataset.word || '').trim()).filter(Boolean).join(' ');
+      }
+    } else {
+      state.lastClickedSpan = span;
+    }
     const store = state.storeByVideo.get(video);
     const cue = store && store.has(EN) ? store.at(EN, Number(video.currentTime) || 0) : null;
     const trCue = store && store.has(TR) ? store.at(TR, Number(video.currentTime) || 0) : null;
@@ -772,15 +771,6 @@
       if (node && node.parentNode) {
         node.parentNode.removeChild(node);
       }
-    }
-
-    // A previous extension instance (reloaded or turned off) can leave the
-    // "hide Netflix's own subtitles" class behind; Netflix would then show no
-    // subtitles at all.
-    try {
-      document.documentElement.classList.remove('dualsub-netflix-dom');
-    } catch (error) {
-      // Cosmetic only.
     }
 
     if (state.dropZone) {
@@ -1569,12 +1559,6 @@
       trSource: store ? String((store.metaFor(TR) || {}).source || '') : '',
       fontSize: state.fontSize,
       position: state.position,
-      enColor: state.enColor,
-      trColor: state.trColor,
-      hoverColor: state.hoverColor,
-      bgOn: state.bgOn,
-      bgOpacity: state.bgOpacity,
-      outline: state.outline,
       siteUrl: state.siteUrl,
       isSite: Boolean(DS.siteBridge && DS.siteBridge.available()),
       autoTranslated: Boolean(store && state.autoTrByStore.get(store)),
@@ -1634,11 +1618,57 @@
     });
   }
 
+  function jumpToCue(video, store, direction) {
+    if (!video || !store) {
+      return false;
+    }
+    const cues = store.has(EN) ? store.get(EN) : (store.has(TR) ? store.get(TR) : []);
+    if (!cues || cues.length < 2) {
+      return false;
+    }
+    const now = Number(video.currentTime) || 0;
+    let index = -1;
+    for (let i = 0; i < cues.length; i += 1) {
+      if (now >= cues[i].start && now < cues[i].end) {
+        index = i;
+        break;
+      }
+      if (cues[i].start > now) {
+        index = i - 1;
+        break;
+      }
+    }
+    if (index === -1 && now >= cues[cues.length - 1].start) {
+      index = cues.length - 1;
+    }
+
+    let targetIdx = index;
+    if (direction === 'repeat') {
+      targetIdx = Math.max(0, index);
+    } else if (direction === 'prev') {
+      targetIdx = Math.max(0, index - 1);
+    } else if (direction === 'next') {
+      targetIdx = Math.min(cues.length - 1, index + 1);
+    }
+
+    const cue = cues[targetIdx];
+    if (!cue || !Number.isFinite(cue.start)) {
+      return false;
+    }
+    video.currentTime = Math.max(0, cue.start + 0.02);
+    render(video);
+    return true;
+  }
+
   function installKeyboardShortcuts() {
     document.addEventListener('keydown', (event) => {
       const target = event.target;
       if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement ||
         (target instanceof HTMLElement && target.isContentEditable)) {
+        return;
+      }
+
+      if (event.ctrlKey || event.metaKey || event.altKey) {
         return;
       }
 
@@ -1657,6 +1687,43 @@
         }
         event.preventDefault();
         return;
+      }
+
+      // Active-watching / shadowing shortcuts:
+      //   A or Shift+ArrowLeft  -> previous subtitle sentence
+      //   R                     -> repeat current subtitle sentence
+      //   D or Shift+ArrowRight -> next subtitle sentence
+      //   B                     -> toggle Turkish blur mode
+      if (state.enabled && state.activeVideo) {
+        const key = String(event.key || '').toLowerCase();
+        if ((key === 'a' && !event.shiftKey) || (event.shiftKey && event.key === 'ArrowLeft')) {
+          if (jumpToCue(state.activeVideo, store, 'prev')) {
+            event.preventDefault();
+            return;
+          }
+        } else if (key === 'r' && !event.shiftKey) {
+          if (jumpToCue(state.activeVideo, store, 'repeat')) {
+            event.preventDefault();
+            return;
+          }
+        } else if ((key === 'd' && !event.shiftKey) || (event.shiftKey && event.key === 'ArrowRight')) {
+          if (jumpToCue(state.activeVideo, store, 'next')) {
+            event.preventDefault();
+            return;
+          }
+        } else if (key === 'b' && !event.shiftKey) {
+          const nextBlur = !state.blurTurkish;
+          applySettings({ blurTurkish: nextBlur });
+          try {
+            if (DS.messaging && DS.messaging.saveSettings) {
+              DS.messaging.saveSettings({ blurTurkish: nextBlur });
+            }
+          } catch (error) {
+            // Persistence is best-effort.
+          }
+          event.preventDefault();
+          return;
+        }
       }
 
       if (event.key === 'Escape') {
@@ -2011,6 +2078,34 @@
     });
   }
 
+  function refreshStarredKeys(entries) {
+    const next = new Set();
+    for (const entry of Array.isArray(entries) ? entries : []) {
+      if (!entry) {
+        continue;
+      }
+      const key = DS.library && DS.library.keyOf ? DS.library.keyOf(entry.word) : '';
+      if (key) {
+        next.add(key);
+      }
+      if (entry.lemma) {
+        next.add(String(entry.lemma).toLowerCase());
+      }
+    }
+    state.starredKeys = next;
+    if (state.enabled) {
+      renderAllVideos();
+    }
+  }
+
+  function installStarredListener() {
+    if (!DS.library) {
+      return;
+    }
+    DS.library.all().then(refreshStarredKeys).catch(() => {});
+    DS.library.subscribe(refreshStarredKeys);
+  }
+
   function installSettingsListener() {
     try {
       if (!chrome.storage.onChanged) {
@@ -2051,6 +2146,7 @@
     attachRuntimeMessages();
     installKeyboardShortcuts();
     installSettingsListener();
+    installStarredListener();
 
     // Remove an overlay left behind by a previous extension instance *before*
     // doing anything else. Its content script context is dead after a reload and

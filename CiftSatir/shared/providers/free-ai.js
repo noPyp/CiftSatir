@@ -2,7 +2,7 @@
   'use strict';
 
   const DS = (global.DualSub = global.DualSub || {});
-  const { withTimeout } = DS.providers.util;
+  const { fetchWithTimeout } = DS.providers.util;
 
   // Pollinations' OpenAI-compatible text endpoint. Keyless and free; the same
   // service the learning site already uses as its no-key AI. No API key is
@@ -32,12 +32,12 @@
 
     let response;
     try {
-      response = await withTimeout(fetch(ENDPOINT, {
+      response = await fetchWithTimeout(ENDPOINT, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         credentials: 'omit',
         body: JSON.stringify(body)
-      }), options.timeout || TIMEOUT, 'Ücretsiz yapay zekâ');
+      }, options.timeout || TIMEOUT, 'Ücretsiz yapay zekâ');
     } catch (error) {
       throw error;
     }

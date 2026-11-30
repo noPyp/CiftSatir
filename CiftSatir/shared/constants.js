@@ -19,7 +19,8 @@
     // Cache
     MEMORY_CACHE_LIMIT: 500,
     INDEXED_DB_NAME: 'dualsub',
-    INDEXED_DB_VERSION: 1,
+    INDEXED_DB_VERSION: 2,
+    MISS_CACHE_TTL: 15 * 60 * 1000,
 
     // Storage keys (chrome.storage.local - small values only)
     STORAGE_API_KEY: 'anthropicApiKey',

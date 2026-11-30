@@ -22,10 +22,18 @@
     if (!key) {
       return '';
     }
-    // The stemmer is a candidate generator. The last candidate is the original
-    // word, so a word with no recognised suffix maps to itself.
-    const candidates = DS.stemmer.stemsFor(key);
-    return candidates.length ? candidates[candidates.length - 1] : key;
+    // stem() returns the preferred base candidate (the first item in stemsFor),
+    // falling back to the word itself when no suffix rule applies.
+    return DS.stemmer.stem(key) || key;
+  }
+
+  // Serialises read-modify-write mutations so concurrent star/sync calls cannot
+  // overwrite each other in chrome.storage.local.
+  let writeChain = Promise.resolve();
+  function withWriteLock(fn) {
+    const next = writeChain.then(fn, fn);
+    writeChain = next.then(() => {}, () => {});
+    return next;
   }
 
   function keyOf(word) {
@@ -150,14 +158,34 @@
     return readAll();
   }
 
+  function formsOf(word) {
+    const key = DS.cache.normalizeKey(word);
+    if (!key) {
+      return new Set();
+    }
+    return new Set(DS.stemmer.stemsFor(key));
+  }
+
+  function entriesMatch(entry, key, forms) {
+    const entryKey = keyOf(entry.word);
+    if (entryKey === key) {
+      return true;
+    }
+    if (forms.has(entryKey)) {
+      return true;
+    }
+    if (entry.lemma && (entry.lemma === key || forms.has(entry.lemma))) {
+      return true;
+    }
+    const entryForms = formsOf(entry.word);
+    return entryForms.has(key);
+  }
+
   async function find(word) {
     const key = keyOf(word);
-    const lemma = lemmaOf(word);
+    const forms = formsOf(word);
     const list = await readAll();
-    return list.find((entry) =>
-      keyOf(entry.word) === key ||
-      (entry.lemma && entry.lemma === lemma)
-    ) || null;
+    return list.find((entry) => entriesMatch(entry, key, forms)) || null;
   }
 
   async function isStarred(word) {
@@ -167,53 +195,58 @@
   // Merges an entry. Re-starring the same word updates the stored meanings and
   // examples instead of creating a duplicate.
   async function save(raw) {
-    const entry = normalizeEntry(raw);
-    if (!entry) {
-      return { ok: false, error: 'empty' };
-    }
+    return withWriteLock(async () => {
+      const entry = normalizeEntry(raw);
+      if (!entry) {
+        return { ok: false, error: 'empty' };
+      }
 
-    await clearTombstone(entry.word);
+      await clearTombstone(entry.word);
 
-    const list = await readAll();
-    const key = keyOf(entry.word);
-    const lemma = entry.lemma;
-    const index = list.findIndex((item) =>
-      keyOf(item.word) === key ||
-      (lemma && item.lemma === lemma)
-    );
+      const list = await readAll();
+      const key = keyOf(entry.word);
+      const forms = formsOf(entry.word);
+      if (entry.lemma) {
+        forms.add(entry.lemma);
+      }
+      const index = list.findIndex((item) => entriesMatch(item, key, forms));
 
-    if (index >= 0) {
-      const previous = list[index];
-      list[index] = normalizeEntry(Object.assign({}, previous, entry, {
-        savedAt: previous.savedAt || entry.savedAt,
-        examples: entry.examples.length ? entry.examples : previous.examples,
-        meanings: entry.meanings.length ? entry.meanings : previous.meanings,
-        source: entry.source || previous.source
-      }));
-    } else {
-      list.unshift(entry);
-    }
+      if (index >= 0) {
+        const previous = list[index];
+        list[index] = normalizeEntry(Object.assign({}, previous, entry, {
+          savedAt: previous.savedAt || entry.savedAt,
+          examples: entry.examples.length ? entry.examples : previous.examples,
+          meanings: entry.meanings.length ? entry.meanings : previous.meanings,
+          source: entry.source || previous.source
+        }));
+      } else {
+        list.unshift(entry);
+      }
 
-    const saved = await writeAll(list);
-    return { ok: true, entry: saved.find((item) => keyOf(item.word) === key) || entry };
+      const saved = await writeAll(list);
+      return { ok: true, entry: saved.find((item) => keyOf(item.word) === key) || entry };
+    });
   }
 
   async function remove(word) {
-    const key = keyOf(word);
-    if (!key) {
-      return false;
-    }
+    return withWriteLock(async () => {
+      const key = keyOf(word);
+      if (!key) {
+        return false;
+      }
 
-    const list = await readAll();
-    const next = list.filter((entry) => keyOf(entry.word) !== key && entry.lemma !== key);
-    const removed = next.length !== list.length;
+      const forms = formsOf(word);
+      const list = await readAll();
+      const next = list.filter((entry) => !entriesMatch(entry, key, forms));
+      const removed = next.length !== list.length;
 
-    if (removed) {
-      await writeAll(next);
-    }
+      if (removed) {
+        await writeAll(next);
+      }
 
-    await tombstone(word);
-    return removed;
+      await tombstone(word);
+      return removed;
+    });
   }
 
   async function count() {
@@ -223,36 +256,42 @@
   // Union merge used by the site bridge. Tombstoned words are skipped so a
   // deletion on either side is not undone by the next sync.
   async function merge(rows) {
-    if (!Array.isArray(rows) || !rows.length) {
-      return { added: 0, total: (await readAll()).length };
-    }
-
-    const tombstones = new Set(await readTombstones());
-    const list = await readAll();
-    const seen = new Set(list.map((entry) => keyOf(entry.word)));
-    let added = 0;
-
-    for (const row of rows) {
-      const entry = normalizeEntry(row);
-      if (!entry) {
-        continue;
+    return withWriteLock(async () => {
+      if (!Array.isArray(rows) || !rows.length) {
+        return { added: 0, total: (await readAll()).length };
       }
 
-      const key = keyOf(entry.word);
-      if (!key || seen.has(key) || tombstones.has(key)) {
-        continue;
+      const tombstones = new Set(await readTombstones());
+      const list = await readAll();
+      const seen = new Set(list.map((entry) => keyOf(entry.word)));
+      const seenLemmas = new Set(list.map((entry) => entry.lemma).filter(Boolean));
+      let added = 0;
+
+      for (const row of rows) {
+        const entry = normalizeEntry(row);
+        if (!entry) {
+          continue;
+        }
+
+        const key = keyOf(entry.word);
+        if (!key || seen.has(key) || (entry.lemma && seenLemmas.has(entry.lemma)) || tombstones.has(key)) {
+          continue;
+        }
+
+        seen.add(key);
+        if (entry.lemma) {
+          seenLemmas.add(entry.lemma);
+        }
+        list.push(entry);
+        added += 1;
       }
 
-      seen.add(key);
-      list.push(entry);
-      added += 1;
-    }
+      if (added) {
+        await writeAll(list);
+      }
 
-    if (added) {
-      await writeAll(list);
-    }
-
-    return { added: added, total: list.length };
+      return { added: added, total: list.length };
+    });
   }
 
   function subscribe(fn) {

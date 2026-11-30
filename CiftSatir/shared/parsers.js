@@ -261,9 +261,161 @@
     return groupSentences(cues);
   }
 
+  function parseTTMLTime(value, tickRate) {
+    const raw = String(value == null ? '' : value).trim();
+    if (!raw) {
+      return null;
+    }
+
+    const offsetMatch = /^(\d+(?:\.\d+)?)(h|m|s|ms|f|t)$/i.exec(raw);
+    if (offsetMatch) {
+      const amount = Number(offsetMatch[1]);
+      const unit = offsetMatch[2].toLowerCase();
+      if (!Number.isFinite(amount)) {
+        return null;
+      }
+      if (unit === 'h') return amount * 3600;
+      if (unit === 'm') return amount * 60;
+      if (unit === 's') return amount;
+      if (unit === 'ms') return amount / 1000;
+      if (unit === 'f') return amount / 30;
+      if (unit === 't') return amount / (tickRate > 0 ? tickRate : 10000000);
+    }
+
+    // HH:MM:SS:ff (SMPTE frame notation used by some DFXP streams)
+    const frameMatch = /^(\d+):(\d{1,2}):(\d{2}):(\d{1,2})$/.exec(raw);
+    if (frameMatch) {
+      const h = Number(frameMatch[1]);
+      const m = Number(frameMatch[2]);
+      const s = Number(frameMatch[3]);
+      const f = Number(frameMatch[4]);
+      if (m <= 59 && s <= 59) {
+        return h * 3600 + m * 60 + s + f / 30;
+      }
+    }
+
+    return parseTimestamp(raw);
+  }
+
+  // Parses W3C TTML / DFXP XML subtitles (Netflix, Prime Video, Disney+, BBC).
+  function parseTTML(text) {
+    const source = normalizeNewlines(stripBom(String(text)));
+    const tickMatch = /tickRate\s*=\s*"(\d+)"/i.exec(source.slice(0, 1000));
+    const tickRate = tickMatch ? Number(tickMatch[1]) : 10000000;
+    const cues = [];
+    const pattern = /<p\b([^>]*)>([\s\S]*?)<\/p>/gi;
+    let match = pattern.exec(source);
+
+    while (match) {
+      const attrs = match[1] || '';
+      const beginMatch = /\bbegin\s*=\s*"([^"]+)"/i.exec(attrs);
+      const endMatch = /\bend\s*=\s*"([^"]+)"/i.exec(attrs);
+      const durMatch = /\bdur\s*=\s*"([^"]+)"/i.exec(attrs);
+
+      const start = beginMatch ? parseTTMLTime(beginMatch[1], tickRate) : null;
+      let end = endMatch ? parseTTMLTime(endMatch[1], tickRate) : null;
+      if (end === null && start !== null && durMatch) {
+        const dur = parseTTMLTime(durMatch[1], tickRate);
+        if (dur !== null && dur > 0) {
+          end = start + dur;
+        }
+      }
+
+      const rawBody = String(match[2] || '').replace(/<br\s*\/?>/gi, ' ');
+      const cueText = cleanCueText(rawBody);
+
+      if (start !== null && end !== null && end > start && cueText) {
+        cues.push({ start: start, end: end, text: cueText });
+      }
+
+      match = pattern.exec(source);
+    }
+
+    cues.sort((a, b) => a.start - b.start || a.end - b.end);
+    return cues;
+  }
+
+  // Parses SubStation Alpha (.ass / .ssa) dialogue lines.
+  function parseASS(text) {
+    const lines = normalizeNewlines(stripBom(String(text))).split('\n');
+    const cues = [];
+    let startIdx = 1;
+    let endIdx = 2;
+    let textIdx = 9;
+    let inEvents = false;
+
+    for (const rawLine of lines) {
+      const line = rawLine.trim();
+      if (!line || line.startsWith(';')) {
+        continue;
+      }
+
+      if (/^\[Events\]$/i.test(line)) {
+        inEvents = true;
+        continue;
+      }
+      if (/^\[.+\]$/.test(line)) {
+        inEvents = false;
+        continue;
+      }
+
+      if (inEvents && /^Format\s*:/i.test(line)) {
+        const cols = line.replace(/^Format\s*:/i, '').split(',').map((c) => c.trim().toLowerCase());
+        const s = cols.indexOf('start');
+        const e = cols.indexOf('end');
+        const t = cols.indexOf('text');
+        if (s >= 0) startIdx = s;
+        if (e >= 0) endIdx = e;
+        if (t >= 0) textIdx = t;
+        continue;
+      }
+
+      if (!/^Dialogue\s*:/i.test(line)) {
+        continue;
+      }
+
+      const payload = line.replace(/^Dialogue\s*:/i, '').trim();
+      // The final Text field may contain commas, so split only up to textIdx.
+      const parts = [];
+      let cursor = 0;
+      for (let i = 0; i < textIdx; i += 1) {
+        const comma = payload.indexOf(',', cursor);
+        if (comma === -1) {
+          break;
+        }
+        parts.push(payload.slice(cursor, comma).trim());
+        cursor = comma + 1;
+      }
+      parts.push(payload.slice(cursor));
+
+      if (parts.length <= Math.max(startIdx, endIdx, textIdx)) {
+        continue;
+      }
+
+      const start = parseTimestamp(parts[startIdx]);
+      const end = parseTimestamp(parts[endIdx]);
+      if (start === null || end === null || end <= start) {
+        continue;
+      }
+
+      const cleaned = cleanCueText(
+        parts[textIdx]
+          .replace(/\\N|\\n|\\h/g, ' ')
+          .replace(/\{[^}]*\}/g, '')
+      );
+      if (cleaned) {
+        cues.push({ start: start, end: end, text: cleaned });
+      }
+    }
+
+    cues.sort((a, b) => a.start - b.start || a.end - b.end);
+    return cues;
+  }
+
   function detectFormat(text, url) {
     const source = normalizeNewlines(stripBom(String(text)));
-    const head = source.slice(0, 400);
+    const head = source.slice(0, 500);
+    const upperUrl = String(url || '').toUpperCase();
 
     if (/^\s*\{/.test(head) && /"?events"?\s*:/i.test(head) &&
       /"(?:tStartMs|dDurationMs|segs)"\s*:/.test(head)) {
@@ -274,11 +426,20 @@
       return 'srv3';
     }
 
+    if (/<tt[\s>]/i.test(head) || /\.(?:TTML|DFXP)(?:[?#]|$)/.test(upperUrl)) {
+      return 'ttml';
+    }
+
+    if (/\[Script Info\]/i.test(head) || /^Dialogue\s*:\s*\d+,/m.test(source.slice(0, 2000)) ||
+      /\.(?:ASS|SSA)(?:[?#]|$)/.test(upperUrl)) {
+      return 'ass';
+    }
+
     if (head.slice(0, 200).toUpperCase().includes('WEBVTT')) {
       return 'vtt';
     }
 
-    if (/\.VTT(?:[?#]|$)/.test(String(url || '').toUpperCase())) {
+    if (/\.VTT(?:[?#]|$)/.test(upperUrl)) {
       return 'vtt';
     }
 
@@ -293,6 +454,12 @@
     if (format === 'srv3') {
       return parseSRV3(text);
     }
+    if (format === 'ttml') {
+      return parseTTML(text);
+    }
+    if (format === 'ass') {
+      return parseASS(text);
+    }
     return format === 'vtt' ? parseVTT(text) : parseSRT(text);
   }
 
@@ -302,6 +469,8 @@
     parseVTT: parseVTT,
     parseJSON3: parseJSON3,
     parseSRV3: parseSRV3,
+    parseTTML: parseTTML,
+    parseASS: parseASS,
     detectFormat: detectFormat,
     parseTimestamp: parseTimestamp,
     cleanCueText: cleanCueText,

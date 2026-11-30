@@ -134,7 +134,15 @@
       lastText = text;
 
       const verdict = DS.langDetect.classify('', text);
-      const kind = verdict.lang === 'tr' || verdict.confidence === 'foreign' ? TR : EN;
+      if (verdict.confidence === 'foreign') {
+        if (lastKind) {
+          clear(lastKind);
+          lastKind = null;
+        }
+        return;
+      }
+
+      const kind = verdict.lang === 'tr' ? TR : EN;
 
       if (lastKind && lastKind !== kind) {
         clear(lastKind);

@@ -4,18 +4,41 @@
   const DS = (global.DualSub = global.DualSub || {});
   const { EN, TR, HIDDEN_CLASS } = DS.constants;
 
-  const subtitleExtensions = /\.(srt|vtt|ttml|dfxp|txt)$/i;
+  const subtitleExtensions = /\.(srt|vtt|ttml|dfxp|ass|ssa|txt)$/i;
 
   function isSubtitleFile(file) {
     return Boolean(file) && (subtitleExtensions.test(file.name || '') ||
       /^text\/(vtt|plain)/.test(file.type || ''));
   }
 
+  function decodeSubtitleBuffer(buffer) {
+    if (typeof TextDecoder !== 'function') {
+      return '';
+    }
+    const bytes = new Uint8Array(buffer);
+    const utf8 = new TextDecoder('utf-8', { fatal: false }).decode(bytes);
+    // Replacement character indicates non-UTF-8 bytes (very commonly Turkish
+    // windows-1254 / ISO-8859-9 .srt files). Fall back cleanly when detected.
+    if (utf8.indexOf('\uFFFD') !== -1) {
+      try {
+        return new TextDecoder('windows-1254').decode(bytes);
+      } catch (error) {
+        return utf8;
+      }
+    }
+    return utf8;
+  }
+
   function readFile(file) {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
-      reader.onload = () => resolve(String(reader.result || ''));
       reader.onerror = () => reject(reader.error || new Error('Dosya okunamadı.'));
+      if (typeof reader.readAsArrayBuffer === 'function' && typeof TextDecoder === 'function') {
+        reader.onload = () => resolve(decodeSubtitleBuffer(reader.result));
+        reader.readAsArrayBuffer(file);
+        return;
+      }
+      reader.onload = () => resolve(String(reader.result || ''));
       reader.readAsText(file, 'utf-8');
     });
   }
@@ -128,6 +151,7 @@
   DS.adaptors.manualFile = {
     id: 'manual-file',
     isSubtitleFile: isSubtitleFile,
+    decodeSubtitleBuffer: decodeSubtitleBuffer,
     readFile: readFile,
     loadFiles: loadFiles,
     createDropZone: createDropZone

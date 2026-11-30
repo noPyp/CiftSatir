@@ -2,7 +2,7 @@
   'use strict';
 
   const DS = (global.DualSub = global.DualSub || {});
-  const { withTimeout, fetchJson } = DS.providers.util;
+  const { fetchJson } = DS.providers.util;
 
   // Tatoeba: a community sentence bank with human Turkish translations. Keyless
   // and CORS-open. Coverage for an arbitrary word is uneven, so this is the
@@ -40,7 +40,7 @@
       '?from=eng&to=tur&query=' + encodeURIComponent(term) +
       '&orphans=no&unapproved=no&sort=relevance';
 
-    const data = await withTimeout(fetchJson(url), 7000, 'Tatoeba');
+    const data = await fetchJson(url, null, 7000, 'Tatoeba');
     const matcher = wordMatcher(term);
     const out = [];
     const seen = new Set();

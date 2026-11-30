@@ -42,8 +42,14 @@ importScripts(
 
   const WORDS_LIMIT = 20000;
   const SENTENCES_LIMIT = 5000;
+  const CUES_LIMIT = 15000;
+  const MISS_TTL_MS = (DS.constants && DS.constants.MISS_CACHE_TTL) || (15 * 60 * 1000);
 
   async function clearStore(storeName) {
+    if (typeof DS.cache.clear === 'function') {
+      await DS.cache.clear(storeName);
+      return;
+    }
     const rows = await DS.cache.all(storeName);
     for (const row of rows) {
       await DS.cache.remove(storeName, row.key);
@@ -55,15 +61,10 @@ importScripts(
       enabled: true,
       turkishOn: true,
       englishOn: true,
+      blurTurkish: false,
       hideNativeSubtitles: true,
       fontSize: 100,
       position: 'bottom',
-      enColor: '#f8fbff',
-      trColor: '#dff7e6',
-      hoverColor: '#38bdf8',
-      bgOn: true,
-      bgOpacity: 58,
-      outline: true,
       siteUrl: 'http://127.0.0.1:5173/'
     };
 
@@ -94,9 +95,16 @@ importScripts(
 
     const cached = await DS.cache.get(STORES.words, key);
     if (cached) {
-      // Even a cached miss is a cache hit: it means we already asked and the
-      // providers had nothing, so don't pay for the request again.
-      return cached.miss ? null : cached;
+      if (cached.miss) {
+        // Negative misses expire so a brief offline period or rate limit does
+        // not poison a word permanently until the user clears the cache.
+        const age = Date.now() - (Number(cached.at) || 0);
+        if (cached.at && age < MISS_TTL_MS) {
+          return null;
+        }
+      } else {
+        return cached;
+      }
     }
 
     const result = await DS.providerChain.lookup(key);
@@ -105,9 +113,9 @@ importScripts(
       await DS.cache.put(STORES.words, key, result, { updatedAt: Date.now() });
       DS.cache.evictIfNeeded(STORES.words, WORDS_LIMIT).catch(() => {});
     } else {
-      // A miss is cached too, so an unknown word isn't re-queried on every
-      // click (the providers are rate-limited and one is paid).
-      await DS.cache.put(STORES.words, key, { miss: true }, { updatedAt: Date.now() });
+      // A miss is cached briefly so repeated clicks on an unknown word do not
+      // hammer rate-limited providers, while expiring after MISS_TTL_MS.
+      await DS.cache.put(STORES.words, key, { miss: true, at: Date.now() }, { updatedAt: Date.now() });
     }
 
     return result;
@@ -210,23 +218,23 @@ importScripts(
 
     'word-sentences': async (message) => wordSentences(message.word, message.context),
 
-    // Line translation for videos that only ship an English track. Each line is
-    // cached by its English text in the sentences store, so replaying the same
-    // scene is instant and a re-seek costs nothing.
+    // Line translation for videos that only ship an English track. Stored in
+    // its own `cues` store so watching several movies never evicts cached word
+    // example sentences, and translated concurrently rather than one by one.
     'translate-cues': async (message) => {
       const texts = (Array.isArray(message.texts) ? message.texts : [])
         .map((text) => String(text || '').trim())
         .filter(Boolean)
         .slice(0, 6);
 
-      const translations = [];
+      const cueStore = STORES.cues || STORES.sentences;
 
-      for (const text of texts) {
+      const translateOne = async (text) => {
         const cacheKey = 'cue:' + text.toLowerCase();
         let tr = null;
 
         try {
-          const cached = await DS.cache.get(STORES.sentences, cacheKey);
+          const cached = await DS.cache.get(cueStore, cacheKey);
           if (typeof cached === 'string') {
             tr = cached;
           }
@@ -250,13 +258,18 @@ importScripts(
 
         if (tr) {
           try {
-            await DS.cache.put(STORES.sentences, cacheKey, tr, { updatedAt: Date.now() });
+            await DS.cache.put(cueStore, cacheKey, tr, { updatedAt: Date.now() });
           } catch (error) {
             // Caching is an optimisation, not a requirement.
           }
         }
 
-        translations.push({ text: text, tr: tr || '' });
+        return { text: text, tr: tr || '' };
+      };
+
+      const translations = await Promise.all(texts.map(translateOne));
+      if (STORES.cues) {
+        DS.cache.evictIfNeeded(STORES.cues, CUES_LIMIT).catch(() => {});
       }
 
       return { translations: translations };
@@ -320,12 +333,16 @@ importScripts(
     'clear-cache': async () => {
       const words = await DS.cache.count(STORES.words);
       const sentences = await DS.cache.count(STORES.sentences);
+      const cues = STORES.cues ? await DS.cache.count(STORES.cues) : 0;
       // Starred entries live in their own store and are deliberately left
       // alone: the user asked to keep those.
       await clearStore(STORES.words);
       await clearStore(STORES.sentences);
+      if (STORES.cues) {
+        await clearStore(STORES.cues);
+      }
       DS.cache.clearMemory();
-      return { words: words, sentences: sentences };
+      return { words: words, sentences: sentences, cues: cues };
     }
   };
 

@@ -4,9 +4,18 @@
   const DS = (global.DualSub = global.DualSub || {});
   const { PROVIDER_TIMEOUT } = DS.constants;
 
-  function withTimeout(promise, ms, label) {
+  function withTimeout(promise, ms, label, controller) {
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => reject(new Error((label || 'İstek') + ' zaman aşımına uğradı.')), ms || PROVIDER_TIMEOUT);
+      const timer = setTimeout(() => {
+        if (controller && typeof controller.abort === 'function') {
+          try {
+            controller.abort();
+          } catch (error) {
+            // ignore
+          }
+        }
+        reject(new Error((label || 'İstek') + ' zaman aşımına uğradı.'));
+      }, ms || PROVIDER_TIMEOUT);
       promise.then(
         (value) => {
           clearTimeout(timer);
@@ -20,16 +29,29 @@
     });
   }
 
-  async function fetchJson(url, options) {
-    const response = await fetch(url, Object.assign({ credentials: 'omit' }, options || {}));
+  function fetchWithTimeout(url, options, ms, label) {
+    const controller = typeof AbortController === 'function' ? new AbortController() : null;
+    const opts = Object.assign({ credentials: 'omit' }, options || {});
+    if (controller && !opts.signal) {
+      opts.signal = controller.signal;
+    }
+    return withTimeout(fetch(url, opts), ms || PROVIDER_TIMEOUT, label, controller);
+  }
+
+  async function fetchJson(url, options, ms, label) {
+    const response = ms
+      ? await fetchWithTimeout(url, options, ms, label)
+      : await fetch(url, Object.assign({ credentials: 'omit' }, options || {}));
     if (!response.ok) {
       throw new Error('HTTP ' + response.status);
     }
     return response.json();
   }
 
-  async function fetchText(url, options) {
-    const response = await fetch(url, Object.assign({ credentials: 'omit' }, options || {}));
+  async function fetchText(url, options, ms, label) {
+    const response = ms
+      ? await fetchWithTimeout(url, options, ms, label)
+      : await fetch(url, Object.assign({ credentials: 'omit' }, options || {}));
     if (!response.ok) {
       throw new Error('HTTP ' + response.status);
     }
@@ -112,6 +134,7 @@
   DS.providers = DS.providers || {};
   DS.providers.util = {
     withTimeout: withTimeout,
+    fetchWithTimeout: fetchWithTimeout,
     fetchJson: fetchJson,
     fetchText: fetchText,
     guarded: guarded,

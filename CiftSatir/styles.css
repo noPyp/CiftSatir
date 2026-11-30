@@ -34,12 +34,12 @@
   max-width: 100%;
   padding: 4px 12px;
   border-radius: 8px;
-  background: var(--dualsub-bg, rgba(0, 0, 0, 0.58));
+  background: rgba(0, 0, 0, 0.58);
   color: #ffffff;
   font-size: var(--dualsub-font-size, 16px);
   font-weight: 600;
   letter-spacing: 0.02em;
-  text-shadow: var(--dualsub-shadow, 0 2px 4px rgba(0, 0, 0, 0.8));
+  text-shadow: 0 2px 4px rgba(0, 0, 0, 0.8);
   box-sizing: border-box;
   line-height: 1.2;
   white-space: normal;
@@ -55,16 +55,27 @@
 
 /* English: the prompt line - bold and full size. */
 .dualsub-line.en {
-  color: var(--dualsub-en-color, #f8fbff);
+  color: #f8fbff;
   font-weight: 700;
 }
 
-/* Turkish: the translation - smaller, quieter, never interactive. */
+/* Turkish: the translation - smaller, quieter, never interactive unless blurred. */
 .dualsub-line.tr {
-  color: var(--dualsub-tr-color, #dff7e6);
+  color: #dff7e6;
   font-size: calc(var(--dualsub-font-size, 16px) * 0.78);
   font-weight: 500;
   opacity: 0.95;
+  transition: filter 0.15s ease;
+}
+
+.dualsub-line.tr.is-blurred {
+  filter: blur(6px);
+  pointer-events: auto;
+  cursor: help;
+}
+
+.dualsub-line.tr.is-blurred:hover {
+  filter: none;
 }
 
 /* Clickable words opt back into hit-testing. */
@@ -76,14 +87,24 @@
   transition: background-color 0.12s ease, color 0.12s ease;
 }
 
+.dualsub-word.is-starred-word {
+  border-bottom: 2px solid rgba(251, 191, 36, 0.85);
+}
+
+.dualsub-word.is-phrase-selected {
+  background: rgba(56, 189, 248, 0.45);
+  color: #ffffff;
+}
+
 .dualsub-word:hover,
 .dualsub-word:focus-visible {
-  background: var(--dualsub-hover, rgba(56, 189, 248, 0.35));
+  background: rgba(56, 189, 248, 0.35);
+  color: #ffffff;
   outline: none;
 }
 
 .dualsub-word:active {
-  background: var(--dualsub-hover-strong, rgba(56, 189, 248, 0.6));
+  background: rgba(56, 189, 248, 0.6);
 }
 
 /* ---- Meaning panel: sits directly above the subtitle block ---- */
@@ -368,14 +389,6 @@
    lines. Hiding the player's box with opacity keeps the DOM updating, so the
    capture does not stop when the box is no longer visible. */
 html.dualsub-youtube-dom .ytp-caption-window-container {
-  opacity: 0 !important;
-}
-
-/* ---- Netflix: same idea. Netflix keeps painting its own subtitle under our
-   two lines; once a line has been captured its layer is made invisible (not
-   removed), so the text keeps updating and the capture keeps working. ---- */
-html.dualsub-netflix-dom .player-timedtext,
-html.dualsub-netflix-dom [data-uia="player-subtitle"] {
   opacity: 0 !important;
 }
 

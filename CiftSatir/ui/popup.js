@@ -30,26 +30,17 @@ document.addEventListener('DOMContentLoaded', () => {
   const subtitleCard = $('subtitleCard');
   const englishToggle = $('englishToggle');
   const turkishToggle = $('turkishToggle');
+  const blurToggle = $('blurToggle');
   const sizeRange = $('sizeRange');
   const sizeValue = $('sizeValue');
   const positionGroup = $('positionGroup');
   const subtitleHint = $('subtitleHint');
-  const styleCard = $('styleCard');
-  const stylePreview = $('stylePreview');
-  const styleReset = $('styleReset');
-  const presetGroup = $('presetGroup');
-  const enColorInput = $('enColor');
-  const trColorInput = $('trColor');
-  const hoverColorInput = $('hoverColor');
-  const bgToggle = $('bgToggle');
-  const bgOpacityRow = $('bgOpacityRow');
-  const bgOpacityRange = $('bgOpacity');
-  const bgOpacityValue = $('bgOpacityValue');
-  const outlineToggle = $('outlineToggle');
   const libCount = $('libCount');
   const libraryHint = $('libraryHint');
   const openSiteButton = $('openSite');
   const openLibraryButton = $('openLibrary');
+  const exportAnkiButton = $('exportAnki');
+  const exportJsonButton = $('exportJson');
   const helpToggle = $('helpToggle');
   const helpBody = $('helpBody');
   const diagnoseButton = $('diagnoseButton');
@@ -70,28 +61,13 @@ document.addEventListener('DOMContentLoaded', () => {
     enabled: true,
     englishOn: true,
     turkishOn: true,
+    blurTurkish: false,
     fontSize: 100,
     position: 'bottom',
-    enColor: '#f8fbff',
-    trColor: '#dff7e6',
-    hoverColor: '#38bdf8',
-    bgOn: true,
-    bgOpacity: 58,
-    outline: true,
     siteUrl: 'http://127.0.0.1:5173/',
     // Used when the local server is not running. The site is a single built HTML
     // file, so it opens without any server at all.
     siteFileUrl: 'file:///C:/Users/fatih/ceviri-projesi/Ceviri-Kitabi.html'
-  };
-
-  // Appearance keys and the one-click themes in the "Görünüm" card.
-  const APPEARANCE_KEYS = ['enColor', 'trColor', 'hoverColor', 'bgOn', 'bgOpacity', 'outline'];
-  const HEX_COLOR = /^#[0-9a-f]{6}$/i;
-  const PRESETS = {
-    classic: { enColor: '#f8fbff', trColor: '#dff7e6', hoverColor: '#38bdf8', bgOn: true, bgOpacity: 58, outline: true },
-    cinema: { enColor: '#ffffff', trColor: '#ffe28a', hoverColor: '#38bdf8', bgOn: false, bgOpacity: 58, outline: true },
-    yellow: { enColor: '#ffd84d', trColor: '#ffffff', hoverColor: '#f97316', bgOn: true, bgOpacity: 45, outline: true },
-    contrast: { enColor: '#ffffff', trColor: '#7dffb0', hoverColor: '#facc15', bgOn: true, bgOpacity: 90, outline: false }
   };
 
   const state = {
@@ -447,29 +423,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
   /* ---------- rendering ---------- */
 
-  function colorSetting(key) {
-    const value = String(state.settings[key] || '');
-    return HEX_COLOR.test(value) ? value.toLowerCase() : DEFAULTS[key];
-  }
-
-  function opacitySetting() {
-    const value = Number(state.settings.bgOpacity);
-    return Number.isFinite(value) ? Math.min(100, Math.max(0, value)) : DEFAULTS.bgOpacity;
-  }
-
   function settingsPayload() {
     return {
       enabled: Boolean(state.settings.enabled),
       englishOn: Boolean(state.settings.englishOn),
       turkishOn: Boolean(state.settings.turkishOn),
+      blurTurkish: Boolean(state.settings.blurTurkish),
       fontSize: Number(state.settings.fontSize) || 100,
       position: state.settings.position || 'bottom',
-      enColor: colorSetting('enColor'),
-      trColor: colorSetting('trColor'),
-      hoverColor: colorSetting('hoverColor'),
-      bgOn: state.settings.bgOn !== false,
-      bgOpacity: opacitySetting(),
-      outline: state.settings.outline !== false,
       siteUrl: normalizedSiteUrl(state.settings.siteUrl) || DEFAULTS.siteUrl,
       siteFileUrl: normalizedSiteUrl(state.settings.siteFileUrl) || DEFAULTS.siteFileUrl
     };
@@ -519,7 +480,7 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
 
-    for (const key of ['enabled', 'englishOn', 'turkishOn', 'fontSize', 'position'].concat(APPEARANCE_KEYS)) {
+    for (const key of ['enabled', 'englishOn', 'turkishOn', 'blurTurkish', 'fontSize', 'position']) {
       if (loaded[key] !== undefined) {
         state.settings[key] = loaded[key];
       }
@@ -705,90 +666,6 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   }
 
-  // Mirrors the overlay's own rules (content/overlay.js appearanceVars) so the
-  // preview shows exactly what the video will show.
-  function previewVars() {
-    const bgOn = state.settings.bgOn !== false;
-    const outline = state.settings.outline !== false;
-    const hover = colorSetting('hoverColor');
-    const value = parseInt(hover.slice(1), 16);
-    const rgb = ((value >> 16) & 255) + ', ' + ((value >> 8) & 255) + ', ' + (value & 255);
-    let shadow = 'none';
-    if (outline) {
-      shadow = bgOn
-        ? '0 2px 4px rgba(0, 0, 0, 0.8)'
-        : '0 0 2px #000, 0 0 2px #000, 0 0 3px #000, 1px 1px 2px #000';
-    }
-    return {
-      '--p-en': colorSetting('enColor'),
-      '--p-tr': colorSetting('trColor'),
-      '--p-hover': 'rgba(' + rgb + ', 0.38)',
-      '--p-bg': bgOn ? 'rgba(0, 0, 0, ' + opacitySetting() / 100 + ')' : 'transparent',
-      '--p-shadow': shadow
-    };
-  }
-
-  function activePreset() {
-    const current = {
-      enColor: colorSetting('enColor'),
-      trColor: colorSetting('trColor'),
-      hoverColor: colorSetting('hoverColor'),
-      bgOn: state.settings.bgOn !== false,
-      bgOpacity: opacitySetting(),
-      outline: state.settings.outline !== false
-    };
-    for (const name of Object.keys(PRESETS)) {
-      const preset = PRESETS[name];
-      // Opacity does not matter while the bar is off.
-      const same = APPEARANCE_KEYS.every((key) =>
-        (key === 'bgOpacity' && !preset.bgOn) || preset[key] === current[key]);
-      if (same) {
-        return name;
-      }
-    }
-    return '';
-  }
-
-  function renderAppearance(disabled, blocked, enabled) {
-    const vars = previewVars();
-    for (const name of Object.keys(vars)) {
-      stylePreview.style.setProperty(name, vars[name]);
-    }
-
-    // Do not overwrite a colour picker the user is dragging in right now.
-    if (document.activeElement !== enColorInput) {
-      enColorInput.value = colorSetting('enColor');
-    }
-    if (document.activeElement !== trColorInput) {
-      trColorInput.value = colorSetting('trColor');
-    }
-    if (document.activeElement !== hoverColorInput) {
-      hoverColorInput.value = colorSetting('hoverColor');
-    }
-
-    const bgOn = state.settings.bgOn !== false;
-    bgToggle.checked = bgOn;
-    outlineToggle.checked = state.settings.outline !== false;
-    bgOpacityRange.value = String(opacitySetting());
-    bgOpacityValue.textContent = opacitySetting() + '%';
-    bgOpacityRow.classList.toggle('is-off', !bgOn);
-
-    const preset = activePreset();
-    for (const button of presetGroup.querySelectorAll('[data-preset]')) {
-      button.setAttribute('aria-pressed', String(button.dataset.preset === preset));
-      button.disabled = disabled;
-    }
-
-    for (const input of [enColorInput, trColorInput, hoverColorInput, bgToggle, outlineToggle]) {
-      input.disabled = disabled;
-    }
-    bgOpacityRange.disabled = disabled || !bgOn;
-    styleReset.disabled = disabled;
-
-    styleCard.classList.toggle('is-dim', !enabled);
-    styleCard.classList.toggle('is-hidden', blocked);
-  }
-
   function renderSettings() {
     const enabled = Boolean(state.settings.enabled);
     const blocked = Boolean(state.blocked);
@@ -816,12 +693,14 @@ document.addEventListener('DOMContentLoaded', () => {
     const disabled = blocked || !enabled;
     englishToggle.disabled = disabled;
     turkishToggle.disabled = disabled;
+    if (blurToggle) {
+      blurToggle.checked = Boolean(state.settings.blurTurkish);
+      blurToggle.disabled = disabled || state.settings.turkishOn === false;
+    }
     sizeRange.disabled = disabled;
     for (const button of positionGroup.querySelectorAll('[data-position]')) {
       button.disabled = disabled;
     }
-
-    renderAppearance(disabled, blocked, enabled);
 
     subtitleCard.classList.toggle('is-dim', !enabled);
     subtitleCard.classList.toggle('is-hidden', blocked);
@@ -1260,6 +1139,12 @@ document.addEventListener('DOMContentLoaded', () => {
     applyPatch({ turkishOn: turkishToggle.checked });
   });
 
+  if (blurToggle) {
+    blurToggle.addEventListener('change', () => {
+      applyPatch({ blurTurkish: blurToggle.checked });
+    });
+  }
+
   sizeRange.addEventListener('input', () => {
     const size = Math.min(180, Math.max(70, Number(sizeRange.value) || 100));
     state.settings.fontSize = size;
@@ -1288,70 +1173,89 @@ document.addEventListener('DOMContentLoaded', () => {
     applyPatch({ position: button.dataset.position });
   });
 
-  /* ---------- appearance ---------- */
-
-  // Colour pickers and the opacity slider fire many `input` events while
-  // dragging: the preview updates on each one, the page is told at most every
-  // 70 ms, and storage is written once on `change` (as for the size slider).
-  let styleTimer = 0;
-
-  function liveAppearance(patch) {
-    Object.assign(state.settings, patch);
-    renderSettings();
-    clearTimeout(styleTimer);
-    styleTimer = setTimeout(() => {
-      if (state.supported && !state.blocked && state.tabId !== null) {
-        sendToTab({ type: 'apply-settings', patch: patch });
-      }
-    }, 70);
-  }
-
-  async function commitAppearance() {
-    await persistNow();
-    scheduleVerify();
-  }
-
-  for (const [input, key] of [[enColorInput, 'enColor'], [trColorInput, 'trColor'], [hoverColorInput, 'hoverColor']]) {
-    input.addEventListener('input', () => {
-      if (HEX_COLOR.test(input.value)) {
-        liveAppearance({ [key]: input.value.toLowerCase() });
-      }
-    });
-    input.addEventListener('change', commitAppearance);
-  }
-
-  bgOpacityRange.addEventListener('input', () => {
-    const value = Math.min(100, Math.max(0, Number(bgOpacityRange.value) || 0));
-    liveAppearance({ bgOpacity: value });
-  });
-  bgOpacityRange.addEventListener('change', commitAppearance);
-
-  bgToggle.addEventListener('change', () => {
-    applyPatch({ bgOn: bgToggle.checked });
-  });
-
-  outlineToggle.addEventListener('change', () => {
-    applyPatch({ outline: outlineToggle.checked });
-  });
-
-  presetGroup.addEventListener('click', (event) => {
-    const button = event.target.closest('[data-preset]');
-    if (!button || button.disabled || !PRESETS[button.dataset.preset]) {
-      return;
-    }
-    applyPatch(Object.assign({}, PRESETS[button.dataset.preset]));
-  });
-
-  styleReset.addEventListener('click', () => {
-    if (styleReset.disabled) {
-      return;
-    }
-    applyPatch(Object.assign({}, PRESETS.classic));
-    toast('Görünüm varsayılana döndü.');
-  });
-
   openSiteButton.addEventListener('click', () => openLearningSite(''));
   openLibraryButton.addEventListener('click', () => openLearningSite('library'));
+
+  function sanitizeTsvCell(text) {
+    return String(text || '').replace(/[\t\r\n]+/g, ' ').trim();
+  }
+
+  function buildAnkiTsv(entries) {
+    const lines = ['#separator:tab', '#html:false', '#columns:Front\tBack\tTags'];
+    for (const entry of entries) {
+      if (!entry || !entry.word) {
+        continue;
+      }
+      const word = entry.display || entry.word;
+      const ipa = entry.ipa ? ' ' + entry.ipa : '';
+      const ctx = entry.source && entry.source.sentence ? ' — "' + entry.source.sentence + '"' : '';
+      const front = sanitizeTsvCell(word + ipa + ctx);
+
+      const meanings = Array.isArray(entry.meanings) ? entry.meanings.join(', ') : '';
+      const pos = entry.partOfSpeech ? '[' + entry.partOfSpeech + '] ' : '';
+      const firstEx = Array.isArray(entry.examples) && entry.examples[0]
+        ? ' | Örn: ' + entry.examples[0].en + (entry.examples[0].tr ? ' (' + entry.examples[0].tr + ')' : '')
+        : '';
+      const back = sanitizeTsvCell(pos + meanings + firstEx);
+
+      lines.push(front + '\t' + back + '\tciftsatir');
+    }
+    return lines.join('\n') + '\n';
+  }
+
+  function triggerDownload(filename, content, mimeType) {
+    const blob = new Blob([content], { type: mimeType });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  async function loadLibraryEntries() {
+    try {
+      const stored = await withTimeout(chrome.storage.local.get('dualsub:library:v1'), 1200, null);
+      const list = stored && stored['dualsub:library:v1'];
+      if (Array.isArray(list)) {
+        return list;
+      }
+    } catch (error) {
+      // Fall back to service worker.
+    }
+    const viaWorker = await withTimeout(DS.messaging.send({ type: 'list-starred' }, 3000), 3200, null);
+    return Array.isArray(viaWorker) ? viaWorker : [];
+  }
+
+  async function exportLibrary(format) {
+    const entries = await loadLibraryEntries();
+    if (!entries.length) {
+      toast('Dışa aktarılacak kayıtlı kelime yok.', true);
+      return;
+    }
+    const stamp = new Date().toISOString().slice(0, 10);
+    if (format === 'anki') {
+      triggerDownload('ciftsatir-anki-' + stamp + '.tsv', buildAnkiTsv(entries), 'text/tab-separated-values;charset=utf-8');
+      toast(entries.length + ' kelime Anki (.tsv) olarak indirildi.');
+      return;
+    }
+    triggerDownload('ciftsatir-kutuphane-' + stamp + '.json', JSON.stringify(entries, null, 2), 'application/json;charset=utf-8');
+    toast(entries.length + ' kelime JSON olarak yedeklendi.');
+  }
+
+  if (exportAnkiButton) {
+    exportAnkiButton.addEventListener('click', () => {
+      exportLibrary('anki').catch((error) => toast('Dışa aktarma başarısız: ' + errorText(error), true));
+    });
+  }
+
+  if (exportJsonButton) {
+    exportJsonButton.addEventListener('click', () => {
+      exportLibrary('json').catch((error) => toast('Dışa aktarma başarısız: ' + errorText(error), true));
+    });
+  }
 
   helpToggle.addEventListener('click', () => {
     const open = helpToggle.getAttribute('aria-expanded') === 'true';
@@ -1467,7 +1371,7 @@ document.addEventListener('DOMContentLoaded', () => {
       }
 
       const next = change.newValue;
-      for (const key of ['enabled', 'englishOn', 'turkishOn', 'fontSize', 'position'].concat(APPEARANCE_KEYS)) {
+      for (const key of ['enabled', 'englishOn', 'turkishOn', 'blurTurkish', 'fontSize', 'position']) {
         if (Object.prototype.hasOwnProperty.call(next, key)) {
           state.settings[key] = next[key];
         }

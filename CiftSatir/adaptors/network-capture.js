@@ -36,28 +36,33 @@
     // with no file extension. Those bodies must be recognised here or the
     // player's own caption request - the most reliable English source on a
     // YouTube page - would never reach the parsers.
-    const head = text.slice(0, 400);
+    const head = text.slice(0, 500);
     const timedTextJson = /^\s*\{/.test(head) &&
       /"?events"?\s*:/i.test(head) &&
       /"(?:tStartMs|dDurationMs|segs)"\s*:/.test(head);
+    const ttml = /<tt[\s>]/i.test(head) && (/<body[\s>]/i.test(text.slice(0, 4000)) || /\bbegin\s*=/i.test(text.slice(0, 4000)));
+    const ass = /\[Script Info\]/i.test(head) || /^Dialogue:\s*\d+,/m.test(head);
     return /^﻿?WEBVTT/.test(head) || /-->/.test(head) ||
-      timedTextJson || /<transcript[\s>]/i.test(head);
+      timedTextJson || /<transcript[\s>]/i.test(head) || ttml || ass;
   }
 
   // Streaming players often serve subtitles from an id-only URL with a generic
   // type (`application/octet-stream`, `text/plain`, or none at all). Trusting
   // only the file extension or the subtitle MIME misses exactly those tracks, so
-  // any text-like response is worth sniffing. Media and image bodies are never
-  // read: cloning a 200 MB video would cost far more than a missed subtitle.
+  // subtitle-plausible responses are sniffed. Media, images, HTML pages, CSS
+  // and JS bundles are never cloned or read into strings.
   function worthSniffing(contentType) {
     const type = String(contentType || '').toLowerCase();
     if (!type) {
       return true;
     }
-    if (/^(video|audio|image)\//.test(type)) {
+    if (/^(video|audio|image|font)\//.test(type)) {
       return false;
     }
-    return /^(text\/|application\/(octet-stream|x-subrip|ttml\+xml|xml|json))/i.test(type) ||
+    if (/^(text\/(html|css|javascript|ecmascript)|application\/(javascript|ecmascript|wasm|pdf|zip|gzip|octet-stream-video))/.test(type)) {
+      return false;
+    }
+    return /^(text\/(vtt|plain|srt|xml|ttml)|application\/(octet-stream|x-subrip|ttml\+xml|xml|json))/i.test(type) ||
       type.indexOf('vtt') !== -1;
   }
 
@@ -220,7 +225,9 @@
     URL.createObjectURL = function (blob) {
       const objectUrl = originalCreateObjectURL.apply(this, arguments);
       try {
-        if (blob && typeof blob.text === 'function') {
+        if (blob && typeof blob.text === 'function' &&
+          typeof blob.size === 'number' && blob.size > 0 && blob.size <= MAX_BODY &&
+          (!blob.type || SUBTITLE_MIME.test(blob.type) || worthSniffing(blob.type))) {
           blob.text().then((text) => {
             if (looksLikeSubtitleBody(text)) {
               publish(objectUrl, text);
@@ -260,21 +267,9 @@
       return value;
     };
 
-    try {
-      const response = window.ytInitialPlayerResponse;
-      const list = pick(response && response.captions &&
-        response.captions.playerCaptionsTracklistRenderer &&
-        response.captions.playerCaptionsTracklistRenderer.captionTracks);
-      if (list && list.length) {
-        return list;
-      }
-    } catch (error) {
-      // The page object is not always reachable; fall through to the player API.
-    }
-
-    // Newer YouTube builds expose the live player response directly. On SPA
-    // navigation `ytInitialPlayerResponse` can still describe the previous
-    // video, while the player always knows the current one.
+    // Prefer the live player API first. On YouTube SPA navigation,
+    // `window.ytInitialPlayerResponse` still holds the *previous* video's
+    // caption tracks while `movie_player` always reflects the current video.
     try {
       const player = document.getElementById('movie_player');
       const response = player && typeof player.getPlayerResponse === 'function'
@@ -300,6 +295,19 @@
       }
     } catch (error) {
       // Same.
+    }
+
+    // Cold page load fallback when the player element has not booted its API yet.
+    try {
+      const response = window.ytInitialPlayerResponse;
+      const list = pick(response && response.captions &&
+        response.captions.playerCaptionsTracklistRenderer &&
+        response.captions.playerCaptionsTracklistRenderer.captionTracks);
+      if (list && list.length) {
+        return list;
+      }
+    } catch (error) {
+      // The page object is not always reachable.
     }
 
     return [];

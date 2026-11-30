@@ -7,6 +7,7 @@
   const STORES = {
     words: 'words',
     sentences: 'sentences',
+    cues: 'cues',
     starred: 'starred'
   };
 
@@ -214,6 +215,22 @@
     return deleted;
   }
 
+  async function clear(storeName) {
+    const prefix = storeName + ':';
+    for (const key of Array.from(lru.map.keys())) {
+      if (key.startsWith(prefix)) {
+        lru.delete(key);
+      }
+    }
+
+    try {
+      await withStore(storeName, 'readwrite', (store) => store.clear());
+      return true;
+    } catch (error) {
+      return false;
+    }
+  }
+
   DS.cache = {
     STORES: STORES,
     LruCache: LruCache,
@@ -221,6 +238,7 @@
     get: get,
     put: put,
     remove: remove,
+    clear: clear,
     all: all,
     count: count,
     evictIfNeeded: evictIfNeeded,

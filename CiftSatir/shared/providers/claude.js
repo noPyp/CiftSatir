@@ -2,7 +2,7 @@
   'use strict';
 
   const DS = (global.DualSub = global.DualSub || {});
-  const { withTimeout } = DS.providers.util;
+  const { fetchWithTimeout } = DS.providers.util;
 
   const ENDPOINT = 'https://api.anthropic.com/v1/messages';
   const API_VERSION = '2023-06-01';
@@ -79,8 +79,9 @@
       messages: [{ role: 'user', content: prompt }]
     };
 
-    const response = await withTimeout(
-      fetch(ENDPOINT, {
+    const response = await fetchWithTimeout(
+      ENDPOINT,
+      {
         method: 'POST',
         headers: {
           'content-type': 'application/json',
@@ -93,7 +94,7 @@
           'anthropic-dangerous-direct-browser-access': 'true'
         },
         body: JSON.stringify(body)
-      }),
+      },
       30000,
       'Claude'
     );
@@ -110,7 +111,7 @@
       // 401 and 403 are the two failures a user can act on, so they get a
       // message that says what to do rather than the raw API text.
       if (response.status === 401) {
-        throw new Error('API anahtarı geçersiz. Popup → Kontrol sekmesinden kontrol et.');
+        throw new Error('API anahtarı geçersiz. Popup → Gelişmiş ayarlar bölümünden kontrol et.');
       }
       if (response.status === 403) {
         throw new Error('Bu anahtarın bu isteği yapma izni yok.');

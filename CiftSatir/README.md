@@ -112,8 +112,15 @@ node tests/smoke.js                # gerçek tarayıcı, 25 test
 ```
 
 `test/test-page.html` elle deneme içindir: `<track>` yolu, dosya sürükleme ve
-`fetch()` ile VTT çekme. Altyazıyı senkronlamak için videoda **`[`** ve **`]`**
-0,25 sn kaydırır; paneli kapatmak için **Escape**.
+`fetch()` ile VTT çekme. Videoda kısayollar:
+- **`[`** / **`]`** — altyazı senkronunu 0,25 sn kaydırır
+- **`A`** / **`D`** (veya `Shift+←` / `Shift+→`) — önceki / sonraki altyazı cümlesine atlar
+- **`R`** — mevcut cümleyi baştan tekrarlar
+- **`B`** — Türkçe bulanıklaştırma modunu (Blur Mode) açar/kapatır
+- **`Shift + Tık`** — 2–4 kelimelik deyim/öbek (phrasal verb) seçip kelime panelinde açar
+- **`Escape`** — kelime panelini kapatır
+
+Tüm testleri tek komutla çalıştırmak için: `npm test` (gerçek tarayıcı yaşam döngüsü için `npm run test:live`).
 
 > **Önemli:** Bu depodaki otomatik testler mantığı ve mesajlaşmayı doğrular.
 > Gerçek YouTube/Netflix hesabında uçtan uca deneme bu ortamda yapılamadı;
@@ -390,8 +397,19 @@ canlı `getPlayerResponse()` listesi okunuyor, İngilizce parça VTT boş döner
 `json3`, o da olmazsa `srv3` ile isteniyor ve oynatıcının kendi `timedtext`
 isteği de ağ katmanından yakalanıyor.
 
-Sırada: gerçek YouTube sayfasında CC açıkken elle doğrulama; kaçak sitelerde
-oynatıcı DOM sınıfı değişirse yakalayıcıyı güncelleme; istenirse bulut senkronizasyonu.
+Yol haritası iyileştirmeleri (v1.6.0): `site-bridge.js` origin doğrulaması ile
+güvenlik sıkılaştırması, `network-capture.js` YouTube SPA `getPlayerResponse()`
+önceliği ve Blob/HTML bellek koruması, `library.js` kök/lemma eşleştirme ve
+yazma kilidi, `dom-caption.js` yabancı dil elemesi, `manual-file.js` Windows-1254
+Türkçe SRT desteği, `parsers.js` TTML/DFXP ve ASS/SSA ayrıştırıcıları,
+`service-worker.js` ayrı `cues` deposu + paralel satır çevirisi + TTL negatif
+önbellek + `AbortController` timeout iptali. Yeni öğrenme özellikleri: `Shift+Tık`
+öbek/deyim seçimi, `A`/`R`/`D` shadowing cümle gezintisi, `B` Türkçe bulanık
+modu, yıldızlı kelime alt çizgisi ve popup üzerinden Anki (`.tsv`) / JSON dışa
+aktarma.
+
+Sırada: gerçek YouTube sayfasında CC açıkken elle doğrulama; kullanıcının
+bildireceği ek hataların giderilmesi; istenirse bulut senkronizasyonu.
 
 ## hdfilmcehennemi hakkında
 

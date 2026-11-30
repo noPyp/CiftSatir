@@ -11,6 +11,7 @@
   function makeEntry(word, info, source, examples) {
     return {
       word: DS.library.keyOf(word) || String(word || ''),
+      lemma: (info && info.matchedForm) ? String(info.matchedForm) : '',
       display: word,
       meanings: (info && info.meanings) || [],
       partOfSpeech: (info && info.partOfSpeech) || '',

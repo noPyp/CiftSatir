@@ -212,63 +212,22 @@
     return true;
   }
 
-  // ---- Appearance (user customisation from the popup) ----------------------
-  // Colours and the background bar are CSS variables on the layer, so a change
-  // costs one style write and never rebuilds the word spans.
-  const HEX = /^#[0-9a-f]{6}$/i;
-
-  function hexToRgba(hex, alpha) {
-    const value = parseInt(hex.slice(1), 16);
-    return 'rgba(' + ((value >> 16) & 255) + ', ' + ((value >> 8) & 255) + ', ' +
-      (value & 255) + ', ' + alpha + ')';
-  }
-
-  function colorOr(value, fallback) {
-    return HEX.test(String(value || '')) ? String(value) : fallback;
-  }
-
-  function appearanceVars(settings) {
-    const s = settings || {};
-    const en = colorOr(s.enColor, '#f8fbff');
-    const tr = colorOr(s.trColor, '#dff7e6');
-    const hover = colorOr(s.hoverColor, '#38bdf8');
-    const bgOn = s.bgOn !== false;
-    const opacity = Math.min(100, Math.max(0, Number.isFinite(Number(s.bgOpacity)) ? Number(s.bgOpacity) : 58));
-    const outline = s.outline !== false;
-
-    // Without the bar the text sits directly on the picture, so the shadow
-    // becomes a full outline to stay readable on bright scenes.
-    let shadow = 'none';
-    if (outline) {
-      shadow = bgOn
-        ? '0 2px 4px rgba(0, 0, 0, 0.8)'
-        : '0 0 2px #000, 0 0 2px #000, 0 0 3px #000, 1px 1px 2px #000';
-    }
-
-    return {
-      '--dualsub-en-color': en,
-      '--dualsub-tr-color': tr,
-      '--dualsub-hover': hexToRgba(hover, 0.38),
-      '--dualsub-hover-strong': hexToRgba(hover, 0.62),
-      '--dualsub-bg': bgOn ? 'rgba(0, 0, 0, ' + (opacity / 100) + ')' : 'transparent',
-      '--dualsub-shadow': shadow
-    };
-  }
-
-  function applyAppearance(overlay, settings) {
-    const vars = appearanceVars(settings);
-    const signature = JSON.stringify(vars);
-    if (overlay.__dualsubAppearance === signature) {
+  function markStarredWords(words, starredKeys) {
+    if (!Array.isArray(words) || !words.length) {
       return;
     }
-    overlay.__dualsubAppearance = signature;
-    for (const name of Object.keys(vars)) {
-      overlay.style.setProperty(name, vars[name]);
+    const hasSet = starredKeys && typeof starredKeys.has === 'function' && starredKeys.size > 0;
+    for (const span of words) {
+      const w = span && span.dataset && span.dataset.word;
+      const l = span && span.dataset && span.dataset.lemma;
+      const starred = Boolean(hasSet && ((w && starredKeys.has(w)) || (l && starredKeys.has(l))));
+      span.classList.toggle('is-starred-word', starred);
     }
   }
 
-  function renderEnglish(lineEl, cue) {
+  function renderEnglish(lineEl, cue, starredKeys) {
     const { fragment, words } = DS.words.buildWordSpans(cue.text);
+    markStarredWords(words, starredKeys);
     lineEl.textContent = '';
     lineEl.appendChild(fragment);
     return words;
@@ -384,7 +343,6 @@
     const wasHidden = overlay.classList.contains(HIDDEN_CLASS);
 
     overlay.__dualsubOnWordClick = onWordClick || null;
-    applyAppearance(overlay, settings);
 
     if (cueChanged) {
       // Rebuilding the line would destroy the span the panel is anchored to, so
@@ -393,7 +351,7 @@
       // away two seconds later would make the feature unusable. It closes on
       // Escape, the Kapat button, or a click on a different word.
       if (enCue && enText) {
-        overlay.__dualsubWords = renderEnglish(overlay.__dualsubEnglishLine, enCue);
+        overlay.__dualsubWords = renderEnglish(overlay.__dualsubEnglishLine, enCue, settings && settings.starredKeys);
       } else {
         // Turkish-only source or a gap in English. Explicitly clear the old
         // sentence instead of leaving it under the new Turkish line.
@@ -401,6 +359,8 @@
         overlay.__dualsubWords = [];
       }
       overlay.__dualsubSignature = signature;
+    } else if (settings && settings.starredKeys && overlay.__dualsubWords && overlay.__dualsubWords.length) {
+      markStarredWords(overlay.__dualsubWords, settings.starredKeys);
     }
 
     if (trText !== overlay.__dualsubTurkishText) {
@@ -420,6 +380,8 @@
       overlay.__dualsubTurkishLine.classList.remove(HIDDEN_CLASS);
     }
 
+    overlay.__dualsubTurkishLine.classList.toggle('is-blurred', Boolean(settings && settings.blurTurkish));
+
     overlay.classList.remove(HIDDEN_CLASS);
 
     if (!positionOverlay(overlay, video, cueChanged || wasHidden, settings)) {
@@ -438,8 +400,6 @@
     positionOverlay: positionOverlay,
     resolveOverlayHost: resolveOverlayHost,
     getVisibleVideoRect: getVisibleVideoRect,
-    attachPanelToOverlay: attachPanelToOverlay,
-    appearanceVars: appearanceVars,
-    applyAppearance: applyAppearance
+    attachPanelToOverlay: attachPanelToOverlay
   };
 })(typeof self !== 'undefined' ? self : this);

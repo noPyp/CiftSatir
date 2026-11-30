@@ -2,7 +2,7 @@
   'use strict';
 
   const DS = (global.DualSub = global.DualSub || {});
-  const { withTimeout, fetchJson } = DS.providers.util;
+  const { fetchJson } = DS.providers.util;
 
   // Google's public "gtx" endpoint: the same one the learning site uses. It is
   // keyless, answers in well under a second and covers EN<->TR far better than
@@ -34,7 +34,7 @@
       '&tl=' + encodeURIComponent(to || 'tr') +
       '&dt=t&q=' + encodeURIComponent(source);
 
-    const data = await withTimeout(fetchJson(url), 6000, 'Google Çeviri');
+    const data = await fetchJson(url, null, 6000, 'Google Çeviri');
     const translated = pickText(data);
     return translated || null;
   }

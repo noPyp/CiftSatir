@@ -60,6 +60,15 @@
           </label>
         </div>
 
+        <div class="row">
+          <span class="row-label">Türkçeyi bulanıklaştır <span class="muted">(B)</span></span>
+          <label class="mini">
+            <input id="blurToggle" type="checkbox" />
+            <span class="mini-track" aria-hidden="true"><span class="mini-knob"></span></span>
+            <span class="sr-only">Türkçe altyazıyı bulanıklaştır</span>
+          </label>
+        </div>
+
         <div class="row row-column">
           <div class="row-top">
             <span class="row-label">Yazı boyutu</span>
@@ -82,71 +91,6 @@
         <p id="subtitleHint" class="hint is-hidden"></p>
       </section>
 
-      <section id="styleCard" class="card">
-        <div class="card-head">
-          <h2>Görünüm</h2>
-          <button id="styleReset" class="link-btn" type="button">Varsayılana dön</button>
-        </div>
-
-        <div id="stylePreview" class="preview" aria-hidden="true">
-          <span class="preview-line preview-en">I <span class="preview-word">really</span> need a coffee.</span>
-          <span class="preview-line preview-tr">Gerçekten bir kahveye ihtiyacım var.</span>
-        </div>
-
-        <div class="row row-column">
-          <div class="row-top">
-            <span class="row-label">Hazır temalar</span>
-          </div>
-          <div id="presetGroup" class="presets" role="group" aria-label="Hazır altyazı temaları">
-            <button type="button" data-preset="classic">Klasik</button>
-            <button type="button" data-preset="cinema">Sinema</button>
-            <button type="button" data-preset="yellow">Sarı</button>
-            <button type="button" data-preset="contrast">Kontrast</button>
-          </div>
-        </div>
-
-        <div class="row">
-          <span class="row-label">İngilizce rengi</span>
-          <input id="enColor" class="swatch" type="color" aria-label="İngilizce satır rengi" />
-        </div>
-
-        <div class="row">
-          <span class="row-label">Türkçe rengi</span>
-          <input id="trColor" class="swatch" type="color" aria-label="Türkçe satır rengi" />
-        </div>
-
-        <div class="row">
-          <span class="row-label">Kelime vurgusu</span>
-          <input id="hoverColor" class="swatch" type="color" aria-label="Üzerine gelinen kelimenin vurgu rengi" />
-        </div>
-
-        <div class="row">
-          <span class="row-label">Siyah arka plan</span>
-          <label class="mini">
-            <input id="bgToggle" type="checkbox" />
-            <span class="mini-track" aria-hidden="true"><span class="mini-knob"></span></span>
-            <span class="sr-only">Altyazının arkasındaki siyah barı aç veya kapat</span>
-          </label>
-        </div>
-
-        <div id="bgOpacityRow" class="row row-column">
-          <div class="row-top">
-            <span class="row-label">Arka plan koyuluğu</span>
-            <span id="bgOpacityValue" class="row-value">58%</span>
-          </div>
-          <input id="bgOpacity" class="range" type="range" min="10" max="100" step="5" value="58" aria-label="Arka plan koyuluğu" />
-        </div>
-
-        <div class="row">
-          <span class="row-label">Yazı gölgesi</span>
-          <label class="mini">
-            <input id="outlineToggle" type="checkbox" />
-            <span class="mini-track" aria-hidden="true"><span class="mini-knob"></span></span>
-            <span class="sr-only">Yazı gölgesini aç veya kapat</span>
-          </label>
-        </div>
-      </section>
-
       <section class="card">
         <div class="card-head">
           <h2>Öğrenme</h2>
@@ -154,6 +98,10 @@
         </div>
         <button id="openSite" class="btn btn-primary" type="button">İngilizce Öğrenme Sitesini Aç</button>
         <button id="openLibrary" class="btn" type="button">Kelime Kütüphanem</button>
+        <div class="export-row">
+          <button id="exportAnki" class="btn btn-small btn-ghost" type="button">Anki (.tsv)</button>
+          <button id="exportJson" class="btn btn-small btn-ghost" type="button">JSON Yedek</button>
+        </div>
         <p id="libraryHint" class="hint">Kütüphanen henüz boş. Altyazıda bir kelimeye tıkla, paneldeki ☆ ile kaydet; kelimeler burada birikir.</p>
       </section>
 
