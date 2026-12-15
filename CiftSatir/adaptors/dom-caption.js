@@ -82,22 +82,29 @@
     }
 
     let timer = 0;
+    let observer = null;
     let lastText = '';
     let lastKind = null;
+    let lastStart = -Infinity;
+    let lastEnd = -Infinity;
     let stopped = false;
 
     const publish = (kind, text) => {
       const now = Number(video.currentTime) || 0;
+      lastStart = Math.max(0, now - 0.15);
+      lastEnd = now + 3600;
       ctx.emit('cues', {
         kind: kind,
-        cues: [{ start: Math.max(0, now - 0.3), end: now + 3600, text: text }],
+        cues: [{ start: lastStart, end: lastEnd, text: text }],
         source: 'dom-caption',
         confidence: 'live'
       });
     };
 
     const clear = (kind) => {
-      ctx.emit('cues', { kind: kind, cues: [], source: 'dom-caption' });
+      lastStart = -Infinity;
+      lastEnd = -Infinity;
+      ctx.emit('cues', { kind: kind, cues: [], source: 'dom-caption', confidence: 'live' });
     };
 
     const tick = () => {
@@ -112,6 +119,14 @@
         stopped = true;
         global.clearInterval(timer);
         timer = 0;
+        if (observer) {
+          try {
+            observer.disconnect();
+          } catch (error) {
+            // Best-effort.
+          }
+          observer = null;
+        }
         return;
       }
 
@@ -128,6 +143,11 @@
       }
 
       if (text === lastText) {
+        // Re-anchor after a backwards seek while the same caption remains on screen.
+        const at = Number(video.currentTime) || 0;
+        if (lastKind && (at < lastStart - 0.1 || at > lastEnd - 0.5)) {
+          publish(lastKind, lastText);
+        }
         return;
       }
 
@@ -152,7 +172,16 @@
       publish(kind, text);
     };
 
-    timer = global.setInterval(tick, 250);
+    if (typeof MutationObserver === 'function') {
+      try {
+        observer = new MutationObserver(() => tick());
+        observer.observe(container, { childList: true, subtree: true, characterData: true });
+      } catch (error) {
+        observer = null;
+      }
+    }
+
+    timer = global.setInterval(tick, 60);
     // The player may already have a line on screen when the adaptor attaches.
     tick();
 
@@ -165,6 +194,14 @@
         if (timer) {
           global.clearInterval(timer);
           timer = 0;
+        }
+        if (observer) {
+          try {
+            observer.disconnect();
+          } catch (error) {
+            // Best-effort.
+          }
+          observer = null;
         }
       }
     };

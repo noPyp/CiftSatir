@@ -21,7 +21,7 @@
 
   const HOSTS = /(^|\.)netflix\.com$/;
   const MIN_CUE_DURATION = 0.4;
-  const POLL_MS = 200;
+  const POLL_MS = 60;
   const LOOK_AHEAD = 2.5;
 
   function isNetflix() {
@@ -52,6 +52,17 @@
       const element = documentRef.querySelector(selector);
       if (!element) {
         continue;
+      }
+      // Netflix often splits multi-line subtitles into sibling <span> nodes
+      // with no whitespace between them; joining leaf spans keeps words apart.
+      if (typeof element.querySelectorAll === 'function') {
+        const spans = Array.from(element.querySelectorAll('span'))
+          .filter((node) => node && (!node.querySelector || !node.querySelector('span')))
+          .map((node) => String(node.textContent || '').replace(/\s+/g, ' ').trim())
+          .filter(Boolean);
+        if (spans.length) {
+          return spans.join(' ').replace(/\s+/g, ' ').trim();
+        }
       }
       const text = String(element.textContent || '')
         .replace(/\s+/g, ' ')
@@ -106,7 +117,7 @@
         return;
       }
       state.lastEmitAt = now();
-      emit({ kind: kind, cues: channel(kind), source: 'netflix-dom' });
+      emit({ kind: kind, cues: channel(kind), source: 'netflix-dom', confidence: 'live' });
     }
 
     // Foreign lines are dropped rather than filed under English. Each rendered
@@ -154,7 +165,7 @@
       const text = read();
 
       if (!text) {
-        if (state.open && at - state.openStart >= 0.25) {
+        if (state.open && at - state.openStart >= 0.05) {
           const kind = state.kind;
           flush(at);
           emitKind(kind);
@@ -199,58 +210,66 @@
     return isNetflix() && Boolean(video);
   }
 
-  // Netflix keeps painting its own subtitle under ours, so the same sentence
-  // appeared twice (most visibly with English selected on Netflix). Once a line
-  // has actually been captured, Netflix's layer is made invisible with opacity:
-  // the DOM keeps updating, so capture continues. It is never hidden before the
-  // first capture, so an unreadable (bitmap) subtitle still shows Netflix's own.
-  // Reference-counted for the same reason as on YouTube: two <video> elements
-  // can be bound briefly while Netflix switches episodes.
-  const NATIVE_HIDE_CLASS = 'dualsub-netflix-dom';
-  let nativeHideCount = 0;
-
-  function setNativeHideClass(on) {
-    try {
-      global.document.documentElement.classList.toggle(NATIVE_HIDE_CLASS, on);
-    } catch (error) {
-      // Cosmetic only.
-    }
-  }
-
-  function acquireNativeHide() {
-    nativeHideCount += 1;
-    setNativeHideClass(true);
-  }
-
-  function releaseNativeHide() {
-    nativeHideCount = Math.max(0, nativeHideCount - 1);
-    if (nativeHideCount === 0) {
-      setNativeHideClass(false);
-    }
-  }
-
   async function attach(video, ctx) {
     // The generic reader knows how to read real tracks; do not shadow it.
     if (hasReadableTracks(video)) {
       return null;
     }
 
-    let hidden = false;
-    const wantsHide = () => !ctx.getSetting || ctx.getSetting('hideNativeSubtitles') !== false;
+    const hasFullSource = (kind) => {
+      const source = ctx && typeof ctx.cueSource === 'function' ? ctx.cueSource(kind) : '';
+      return Boolean(source && source !== 'netflix-dom' && source !== 'auto-translate');
+    };
 
     const capture = createCapture({
       now: () => Number(video.currentTime) || 0,
       read: () => subtitleText(global.document),
       emit: (payload) => {
-        if (payload && payload.cues && payload.cues.length && !hidden && wantsHide()) {
-          hidden = true;
-          acquireNativeHide();
+        if (!payload || hasFullSource(payload.kind) || (payload.kind === TR && hasFullSource(EN))) {
+          return;
         }
         ctx.emit('cues', payload);
       }
     });
 
-    const timer = setInterval(() => capture.tick(), POLL_MS);
+    let observer = null;
+    let observedEl = null;
+    const ensureObserver = () => {
+      if (typeof MutationObserver !== 'function' || !global.document || typeof global.document.querySelector !== 'function') {
+        return;
+      }
+      let target = null;
+      for (const selector of CONTAINER_SELECTORS) {
+        target = global.document.querySelector(selector);
+        if (target) {
+          break;
+        }
+      }
+      if (!target || target === observedEl) {
+        return;
+      }
+      if (observer) {
+        try {
+          observer.disconnect();
+        } catch (error) {
+          // Best-effort.
+        }
+      }
+      observedEl = target;
+      try {
+        observer = new MutationObserver(() => capture.tick());
+        observer.observe(target, { childList: true, subtree: true, characterData: true });
+      } catch (error) {
+        observer = null;
+        observedEl = null;
+      }
+    };
+
+    const timer = setInterval(() => {
+      ensureObserver();
+      capture.tick();
+    }, POLL_MS);
+    ensureObserver();
     capture.tick();
 
     return {
@@ -259,9 +278,14 @@
       tr: null,
       detach: () => {
         clearInterval(timer);
-        if (hidden) {
-          hidden = false;
-          releaseNativeHide();
+        if (observer) {
+          try {
+            observer.disconnect();
+          } catch (error) {
+            // Best-effort.
+          }
+          observer = null;
+          observedEl = null;
         }
       }
     };
@@ -280,7 +304,6 @@
     isNetflix: isNetflix,
     subtitleText: subtitleText,
     hasReadableTracks: hasReadableTracks,
-    createCapture: createCapture,
-    NATIVE_HIDE_CLASS: NATIVE_HIDE_CLASS
+    createCapture: createCapture
   };
 })(typeof self !== 'undefined' ? self : this);

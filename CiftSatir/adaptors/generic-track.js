@@ -69,13 +69,21 @@
       return [];
     }
 
+    const clean = DS.parsers && typeof DS.parsers.cleanCueText === 'function'
+      ? DS.parsers.cleanCueText
+      : (raw) => String(raw || '').replace(/\s+/g, ' ').trim();
+
     const cues = [];
     for (let i = 0; i < track.cues.length; i += 1) {
       const cue = track.cues[i];
       if (!cue) {
         continue;
       }
-      cues.push({ start: Number(cue.startTime), end: Number(cue.endTime), text: String(cue.text || '') });
+      const text = clean(String(cue.text || ''));
+      if (!text) {
+        continue;
+      }
+      cues.push({ start: Number(cue.startTime), end: Number(cue.endTime), text: text });
     }
 
     return cues;
@@ -167,10 +175,15 @@
         }
       }
 
+      let lastTail = cues.length ? cues[cues.length - 1].start + ':' + cues[cues.length - 1].text : '';
       const onChange = () => {
         const refreshed = cuesFromTrack(track);
-        if (refreshed.length && refreshed.length !== cues.length) {
+        const tail = refreshed.length
+          ? refreshed[refreshed.length - 1].start + ':' + refreshed[refreshed.length - 1].text
+          : '';
+        if (refreshed.length && (refreshed.length !== cues.length || tail !== lastTail)) {
           cues = refreshed;
+          lastTail = tail;
           ctx.emit('cues', { kind: kind, cues: refreshed, source: 'generic-track' });
         }
       };
@@ -181,11 +194,14 @@
       // `cuechange` only fires when the *active* cue set changes, so a player
       // that appends cues ahead of playback (HLS, live streams, segmented SRT)
       // can leave the store with an incomplete list until playback reaches the
-      // new lines. A length check on timeupdate is O(1) and catches that.
+      // new lines. Checking length and tail cue on timeupdate is O(1).
       let lastLength = cues.length;
       const onTime = () => {
-        const length = track.cues ? track.cues.length : 0;
-        if (length === lastLength) {
+        const list = track.cues;
+        const length = list ? list.length : 0;
+        const tailCue = length ? list[length - 1] : null;
+        const tailSig = tailCue ? Number(tailCue.startTime) + ':' + String(tailCue.text || '') : '';
+        if (length === lastLength && tailSig === lastTail) {
           return;
         }
         lastLength = length;

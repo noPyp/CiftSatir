@@ -24,12 +24,15 @@
   const INTERNAL_SPLIT_RE = /([.!?…。！？](?:["'”’»)\]]+)?)\s+(?=[^\s])/;
 
   const DEFAULTS = {
-    maxWords: 16,
+    maxWords: 9,
     minWords: 2,
-    clauseWords: 10,
-    // A gap longer than this between two captions means a new sentence started
+    clauseWords: 5,
+    // A gap longer than this between two captions means a new phrase started
     // even when the speaker's line had no punctuation.
-    joinGap: 1.0
+    joinGap: 0.35,
+    // Cap assembled ASR cue duration so fast/unpunctuated speech stays tight
+    // to the audio instead of showing words 3-5 seconds ahead of speech.
+    maxDuration: 2.6
   };
 
   function words(text) {
@@ -325,7 +328,12 @@
       } else {
         const gap = start - Number(current.end);
         const currentWords = wordCount(current.text);
+        const projectedDuration = Math.max(Number(current.end), end) - Number(current.start);
+        const exceedsDuration = opts.maxDuration > 0 &&
+          projectedDuration > opts.maxDuration &&
+          currentWords >= opts.minWords;
         const continues = gap <= opts.joinGap &&
+          !exceedsDuration &&
           !isTerminal(current.text) &&
           currentWords < opts.maxWords &&
           !(opts.clauseWords && currentWords >= opts.clauseWords && isClauseEnd(current.text));
@@ -348,7 +356,9 @@
       }
 
       const count = wordCount(current.text);
+      const durNow = Number(current.end) - Number(current.start);
       if (isTerminal(current.text) || count >= opts.maxWords ||
+          (opts.maxDuration > 0 && durNow >= opts.maxDuration && count >= opts.minWords) ||
           (opts.clauseWords && count >= opts.clauseWords && isClauseEnd(current.text))) {
         close();
       }

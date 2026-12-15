@@ -226,7 +226,174 @@
     return out;
   }
 
+  // YouTube gives each word a start, but a rolling window end may extend
+  // through several seconds of silence. Estimate an end only at a pause or
+  // at the last word. All three formats then use the same phrase boundaries.
+  function timedWords(pieces, blockEnd) {
+    const words = [];
+    let sum = 0;
+    let count = 0;
+    for (const piece of pieces) {
+      const previous = words[words.length - 1];
+      if (previous) {
+        const step = piece.start - previous.start;
+        if (step <= 0) {
+          previous.text += ' ' + piece.text;
+          continue;
+        }
+        if (step > 0.04 && step <= 1) {
+          sum += step;
+          count += 1;
+        }
+      }
+      words.push({ start: piece.start, text: piece.text });
+    }
+    const tail = count ? Math.min(0.55, Math.max(0.24, sum / count)) : 0.35;
+    for (let i = 0; i < words.length; i += 1) {
+      const word = words[i];
+      const next = words[i + 1];
+      const boundary = next && next.start - word.start <= 1 ? next.start : word.start + tail;
+      word.end = Math.max(word.start + 0.05, Math.min(blockEnd, boundary));
+    }
+    return words;
+  }
+
+  function timedSegments(segments, baseStart, duration) {
+    let offset = 0;
+    const pieces = segments.map((segment) => {
+      offset = Math.max(offset, segment.offset || 0);
+      return { start: baseStart + offset, text: segment.text };
+    });
+    return timedWords(pieces, duration ? baseStart + duration : Infinity);
+  }
+
+  // Extracts word-level timings from YouTube auto-generated WebVTT blocks that
+  // carry inline karaoke timestamps (`word<00:00:01.200><c> next</c>`). Without
+  // this, stripping inline timestamps collapses every phrase onto YouTube's
+  // 3-5s rolling window boundaries, making English drift ahead/behind speech.
+  function parseWordTimedVTT(text) {
+    const blocks = normalizeNewlines(stripBom(String(text))).split(/\n{2,}/);
+    const wordCues = [];
+    let recentPlain = '';
+
+    const splitInlineLine = (line, blockStart, blockEnd) => {
+      const tokenRe = /<(\d{1,2}:\d{2}:\d{2}[.,]\d{1,3})>/g;
+      const pieces = [];
+      let cursor = 0;
+      let currentStart = blockStart;
+      let match = tokenRe.exec(line);
+
+      while (match) {
+        const chunk = cleanCueText(line.slice(cursor, match.index));
+        if (chunk) {
+          pieces.push({ start: currentStart, text: chunk });
+        }
+        const ts = parseTimestamp(match[1]);
+        if (ts !== null && ts >= currentStart) {
+          currentStart = ts;
+        }
+        cursor = match.index + match[0].length;
+        match = tokenRe.exec(line);
+      }
+
+      const tail = cleanCueText(line.slice(cursor));
+      if (tail) {
+        pieces.push({ start: currentStart, text: tail });
+      }
+
+      if (!pieces.length) {
+        return [];
+      }
+
+      return timedWords(pieces, blockEnd);
+    };
+
+    for (const block of blocks) {
+      const lines = block
+        .split('\n')
+        .map((line) => line.trim())
+        .filter((line) => line.length > 0);
+      if (!lines.length) {
+        continue;
+      }
+
+      const first = lines[0].toUpperCase();
+      if (VTT_BLOCK_PREFIXES.some((prefix) => first.startsWith(prefix))) {
+        continue;
+      }
+
+      const timingIndex = lines.findIndex((line) => line.includes('-->'));
+      if (timingIndex === -1) {
+        continue;
+      }
+
+      const [rawStart, rawEnd] = lines[timingIndex].split('-->');
+      const start = parseTimestamp(rawStart || '');
+      const end = parseTimestamp(((rawEnd || '').trim().split(/\s+/)[0]) || '');
+      if (start === null || end === null || end <= start) {
+        continue;
+      }
+
+      const payloadLines = lines.slice(timingIndex + 1);
+      const timedLines = payloadLines.filter((line) => /<\d{1,2}:\d{2}:\d{2}[.,]\d{1,3}>/.test(line));
+
+      if (timedLines.length) {
+        for (const line of timedLines) {
+          const extracted = splitInlineLine(line, start, end);
+          for (const item of extracted) {
+            wordCues.push(item);
+          }
+        }
+        recentPlain = cleanCueText(timedLines.join(' '));
+        continue;
+      }
+
+      // Skip YouTube's <= 50 ms scroll-up flash frames that carry no new word
+      // timestamps (they only repeat the previous spoken line).
+      if (end - start <= 0.05) {
+        continue;
+      }
+
+      let plain = cleanCueText(payloadLines.join(' '));
+      if (!plain) {
+        continue;
+      }
+      if (recentPlain && DS.sentenceBuilder && typeof DS.sentenceBuilder.stripOverlap === 'function') {
+        plain = DS.sentenceBuilder.stripOverlap(plain, recentPlain);
+        if (!plain) {
+          continue;
+        }
+      }
+      const wCount = plain.split(/\s+/).filter(Boolean).length;
+      const cappedEnd = Math.min(end, start + Math.max(0.45, Math.min(2.4, wCount * 0.36)));
+      wordCues.push({ start: start, end: Math.max(start + 0.05, cappedEnd), text: plain });
+      recentPlain = plain;
+    }
+
+    if (!wordCues.length) {
+      return [];
+    }
+
+    wordCues.sort((a, b) => a.start - b.start || a.end - b.end);
+    return groupSentences(clampOverlaps(wordCues));
+  }
+
+  function isWordTimedVTT(text) {
+    const source = String(text || '');
+    if (!/<c(?:\.[^>]*)?>/i.test(source)) {
+      return false;
+    }
+    const matches = source.match(INLINE_TIMESTAMP_RE);
+    return Boolean(matches && matches.length);
+  }
+
   function parseVTT(text) {
+    if (isWordTimedVTT(text)) {
+      const parsed = parseWordTimedVTT(text);
+      if (parsed.length) {
+        return parsed;
+      }
+    }
     return cleanRollingVTT(parseBlocks(text, VTT_BLOCK_PREFIXES));
   }
 
@@ -236,14 +403,37 @@
   // back in either, and the player's own caption fetch is sniffed too, so both
   // are parsed here.
   //
-  // json3 events are word-sized. Grouping them into sentences keeps the
-  // overlay from stuttering one word at a time; the shared sentence builder is
-  // used when it is loaded (it always is in the content script).
+  // json3 events are word-sized for ASR, but already complete lines for human
+  // subtitles. Only word-level tracks should be regrouped into phrases; human
+  // tracks keep their exact author-timed boundaries so lines never arrive early
+  // or linger late.
   function groupSentences(cues) {
     if (DS.sentenceBuilder) {
-      return DS.sentenceBuilder.group(cues, { maxWords: 16, joinGap: 1.0 });
+      return DS.sentenceBuilder.group(cues, {
+        maxWords: 9,
+        clauseWords: 5,
+        joinGap: 0.35,
+        maxDuration: 2.6
+      });
     }
     return cues;
+  }
+
+  function looksWordLevel(cues) {
+    if (!Array.isArray(cues) || cues.length < 2) {
+      return false;
+    }
+    let totalWords = 0;
+    const durations = [];
+    for (const cue of cues) {
+      const words = String(cue.text || '').trim().split(/\s+/).filter(Boolean).length;
+      totalWords += words;
+      durations.push(Math.max(0, Number(cue.end) - Number(cue.start)));
+    }
+    durations.sort((a, b) => a - b);
+    const medianDur = durations[Math.floor(durations.length / 2)];
+    const avgWords = totalWords / cues.length;
+    return avgWords <= 2.5 && medianDur <= 1.0;
   }
 
   // YouTube ASR events carry a 3-5 s rolling display duration that extends well
@@ -268,6 +458,7 @@
 
     const events = data && Array.isArray(data.events) ? data.events : [];
     const cues = [];
+    let hadWordOffsets = false;
 
     for (const event of events) {
       if (!event || !Array.isArray(event.segs)) {
@@ -279,7 +470,7 @@
       if (!Number.isFinite(baseStart) || baseStart < 0) {
         continue;
       }
-      const eventEnd = baseStart + (Number.isFinite(rawDuration) && rawDuration > 0 ? rawDuration : 0.001);
+      const hasRawDuration = Number.isFinite(rawDuration) && rawDuration > 0;
 
       // When segments carry individual `tOffsetMs` offsets (YouTube ASR word
       // timings), emit per-segment cues so sentence boundaries inside a fast
@@ -297,14 +488,8 @@
 
       const hasOffsets = timedSegs.length > 1 && timedSegs.some((seg) => seg.offset !== null && seg.offset > 0);
       if (hasOffsets) {
-        for (let i = 0; i < timedSegs.length; i += 1) {
-          const segStart = baseStart + (timedSegs[i].offset || 0);
-          const nextOffset = i + 1 < timedSegs.length && timedSegs[i + 1].offset !== null
-            ? baseStart + timedSegs[i + 1].offset
-            : eventEnd;
-          const segEnd = Math.max(segStart + 0.05, Math.min(eventEnd, nextOffset));
-          cues.push({ start: segStart, end: segEnd, text: timedSegs[i].text });
-        }
+        hadWordOffsets = true;
+        cues.push(...timedSegments(timedSegs, baseStart, hasRawDuration ? rawDuration : 0));
       } else {
         const raw = event.segs
           .map((seg) => String((seg && seg.utf8) == null ? '' : seg.utf8))
@@ -312,20 +497,45 @@
           .replace(/\n+/g, ' ');
         const cueText = cleanCueText(raw);
         if (cueText) {
-          cues.push({ start: baseStart, end: eventEnd, text: cueText });
+          const singleOffset = timedSegs.length === 1 && timedSegs[0].offset !== null && timedSegs[0].offset > 0
+            ? timedSegs[0].offset
+            : 0;
+          const start = baseStart + singleOffset;
+          const words = cueText.split(/\s+/).filter(Boolean).length;
+          const fallbackDur = Math.max(0.8, Math.min(4.0, words * 0.38));
+          const end = hasRawDuration ? Math.max(start + 0.05, baseStart + rawDuration) : start + fallbackDur;
+          cues.push({ start: start, end: end, text: cueText, singleEvent: true });
         }
       }
     }
 
-    cues.sort((left, right) => left.start - right.start);
-    return groupSentences(clampOverlaps(cues));
+    // In ASR tracks, a lone 1-word event can still carry YouTube's 4-5s rolling
+    // display hold. Cap it so a genuine pause after that word is preserved.
+    if (hadWordOffsets) {
+      for (const cue of cues) {
+        if (cue.singleEvent) {
+          const wCount = cue.text.split(/\s+/).filter(Boolean).length;
+          const maxSpoken = Math.max(0.45, wCount * 0.38);
+          if (cue.end - cue.start > maxSpoken && cue.end - cue.start >= 2.2) {
+            cue.end = cue.start + maxSpoken;
+          }
+        }
+      }
+    }
+
+    const cleaned = cues.map((cue) => ({ start: cue.start, end: cue.end, text: cue.text }));
+    cleaned.sort((left, right) => left.start - right.start);
+    const clamped = clampOverlaps(cleaned);
+    return (hadWordOffsets || looksWordLevel(clamped)) ? groupSentences(clamped) : clamped;
   }
 
   function parseSRV3(text) {
     const source = normalizeNewlines(stripBom(String(text)));
     const cues = [];
-    const pattern = /<text\b([^>]*)>([\s\S]*?)<\/text>/gi;
-    let match = pattern.exec(source);
+    let hadWordOffsets = false;
+
+    const textPattern = /<text\b([^>]*)>([\s\S]*?)<\/text>/gi;
+    let match = textPattern.exec(source);
 
     while (match) {
       const attrs = match[1] || '';
@@ -343,18 +553,73 @@
         });
       }
 
-      match = pattern.exec(source);
+      match = textPattern.exec(source);
+    }
+
+    // Newer YouTube srv3 (<timedtext format="3">) uses <p t="ms" d="ms"> with
+    // optional per-word <s t="offsetMs"> segments.
+    if (!cues.length && /<timedtext[\s>]/i.test(source.slice(0, 600))) {
+      const pPattern = /<p\b([^>]*)>([\s\S]*?)<\/p>/gi;
+      let pMatch = pPattern.exec(source);
+      while (pMatch) {
+        const attrs = pMatch[1] || '';
+        const tMatch = /\bt\s*=\s*"(\d+)"/i.exec(attrs);
+        const dMatch = /\bd\s*=\s*"(\d+)"/i.exec(attrs);
+        const baseStart = tMatch ? Number(tMatch[1]) / 1000 : NaN;
+        const dur = dMatch ? Number(dMatch[1]) / 1000 : 0;
+        if (!Number.isFinite(baseStart) || baseStart < 0) {
+          pMatch = pPattern.exec(source);
+          continue;
+        }
+        const hasDur = Number.isFinite(dur) && dur > 0;
+        const body = pMatch[2] || '';
+        const sPattern = /<s\b([^>]*)>([\s\S]*?)<\/s>/gi;
+        const segs = [];
+        let sMatch = sPattern.exec(body);
+        while (sMatch) {
+          const sAttrs = sMatch[1] || '';
+          const offMatch = /\bt\s*=\s*"(\d+)"/i.exec(sAttrs);
+          const segText = cleanCueText(sMatch[2]);
+          if (segText) {
+            segs.push({
+              text: segText,
+              offset: offMatch ? Number(offMatch[1]) / 1000 : null
+            });
+          }
+          sMatch = sPattern.exec(body);
+        }
+
+        if (segs.length > 1 && segs.some((s) => s.offset !== null && s.offset > 0)) {
+          hadWordOffsets = true;
+          cues.push(...timedSegments(segs, baseStart, hasDur ? dur : 0));
+        } else {
+          const cueText = cleanCueText(body);
+          if (cueText) {
+            const singleOff = segs.length === 1 && segs[0].offset !== null && segs[0].offset > 0
+              ? segs[0].offset
+              : 0;
+            const start = baseStart + singleOff;
+            const words = cueText.split(/\s+/).filter(Boolean).length;
+            const fallbackDur = Math.max(0.8, Math.min(4.0, words * 0.38));
+            const end = hasDur ? Math.max(start + 0.05, baseStart + dur) : start + fallbackDur;
+            cues.push({ start: start, end: end, text: cueText });
+          }
+        }
+        pMatch = pPattern.exec(source);
+      }
     }
 
     cues.sort((left, right) => left.start - right.start);
-    return groupSentences(clampOverlaps(cues));
+    const clamped = clampOverlaps(cues);
+    return (hadWordOffsets || looksWordLevel(clamped)) ? groupSentences(clamped) : clamped;
   }
 
-  function parseTTMLTime(value, tickRate) {
+  function parseTTMLTime(value, tickRate, frameRate) {
     const raw = String(value == null ? '' : value).trim();
     if (!raw) {
       return null;
     }
+    const fps = frameRate > 0 ? frameRate : 30;
 
     const offsetMatch = /^(\d+(?:\.\d+)?)(h|m|s|ms|f|t)$/i.exec(raw);
     if (offsetMatch) {
@@ -367,7 +632,7 @@
       if (unit === 'm') return amount * 60;
       if (unit === 's') return amount;
       if (unit === 'ms') return amount / 1000;
-      if (unit === 'f') return amount / 30;
+      if (unit === 'f') return amount / fps;
       if (unit === 't') return amount / (tickRate > 0 ? tickRate : 10000000);
     }
 
@@ -379,7 +644,7 @@
       const s = Number(frameMatch[3]);
       const f = Number(frameMatch[4]);
       if (m <= 59 && s <= 59) {
-        return h * 3600 + m * 60 + s + f / 30;
+        return h * 3600 + m * 60 + s + f / fps;
       }
     }
 
@@ -389,8 +654,15 @@
   // Parses W3C TTML / DFXP XML subtitles (Netflix, Prime Video, Disney+, BBC).
   function parseTTML(text) {
     const source = normalizeNewlines(stripBom(String(text)));
-    const tickMatch = /tickRate\s*=\s*"(\d+)"/i.exec(source.slice(0, 1000));
+    const header = source.slice(0, 2000);
+    const tickMatch = /tickRate\s*=\s*"(\d+)"/i.exec(header);
     const tickRate = tickMatch ? Number(tickMatch[1]) : 10000000;
+    const fpsMatch = /frameRate\s*=\s*"(\d+(?:\.\d+)?)"/i.exec(header);
+    let frameRate = fpsMatch ? Number(fpsMatch[1]) : 30;
+    const multMatch = /frameRateMultiplier\s*=\s*"(\d+)\s+(\d+)"/i.exec(header);
+    if (multMatch && Number(multMatch[2]) > 0) {
+      frameRate = frameRate * (Number(multMatch[1]) / Number(multMatch[2]));
+    }
     const cues = [];
     const pattern = /<p\b([^>]*)>([\s\S]*?)<\/p>/gi;
     let match = pattern.exec(source);
@@ -401,10 +673,10 @@
       const endMatch = /\bend\s*=\s*"([^"]+)"/i.exec(attrs);
       const durMatch = /\bdur\s*=\s*"([^"]+)"/i.exec(attrs);
 
-      const start = beginMatch ? parseTTMLTime(beginMatch[1], tickRate) : null;
-      let end = endMatch ? parseTTMLTime(endMatch[1], tickRate) : null;
+      const start = beginMatch ? parseTTMLTime(beginMatch[1], tickRate, frameRate) : null;
+      let end = endMatch ? parseTTMLTime(endMatch[1], tickRate, frameRate) : null;
       if (end === null && start !== null && durMatch) {
-        const dur = parseTTMLTime(durMatch[1], tickRate);
+        const dur = parseTTMLTime(durMatch[1], tickRate, frameRate);
         if (dur !== null && dur > 0) {
           end = start + dur;
         }
@@ -501,21 +773,54 @@
     return cues;
   }
 
+  // Extracts explicit language metadata declared in the subtitle header or
+  // YouTube timedtext query parameters (e.g. TTML `xml:lang="en"`, WebVTT
+  // `Language: tr`, or `/api/timedtext?lang=en&tlang=tr`). Returns a BCP-47
+  // tag string or ''.
+  function extractLanguage(text, url) {
+    const rawUrl = String(url || '');
+    if (/\/api\/timedtext\b/i.test(rawUrl)) {
+      const tlang = (/[?&]tlang=([^&#]+)/i.exec(rawUrl) || [])[1];
+      if (tlang) {
+        return decodeURIComponent(tlang).trim().toLowerCase();
+      }
+      const lang = (/[?&]lang=([^&#]+)/i.exec(rawUrl) || [])[1];
+      if (lang) {
+        return decodeURIComponent(lang).trim().toLowerCase();
+      }
+    }
+
+    const head = normalizeNewlines(stripBom(String(text || ''))).slice(0, 1500);
+    const ttmlLang = /<tt\b[^>]*\bxml:lang\s*=\s*["']([^"']+)["']/i.exec(head);
+    if (ttmlLang && ttmlLang[1]) {
+      return ttmlLang[1].trim().toLowerCase();
+    }
+    const vttLang = /^Language\s*:\s*([A-Za-z0-9_-]+)/im.exec(head);
+    if (vttLang && vttLang[1]) {
+      return vttLang[1].trim().toLowerCase();
+    }
+    return '';
+  }
+
   function detectFormat(text, url) {
     const source = normalizeNewlines(stripBom(String(text)));
     const head = source.slice(0, 500);
+    const scan = source.slice(0, 12000);
     const upperUrl = String(url || '').toUpperCase();
 
-    if (/^\s*\{/.test(head) && /"?events"?\s*:/i.test(head) &&
-      /"(?:tStartMs|dDurationMs|segs)"\s*:/.test(head)) {
+    if (/^\s*\{/.test(head) && (
+      /"wireMagic"\s*:\s*"pb3"/i.test(scan) ||
+      (/[?&]FMT=JSON3(?:&|$)/.test(upperUrl)) ||
+      (/"?events"?\s*:/i.test(scan) && /"(?:tStartMs|dDurationMs|segs)"\s*:/.test(scan))
+    )) {
       return 'json3';
     }
 
-    if (/<transcript[\s>]/i.test(head)) {
+    if (/<(?:transcript|timedtext)[\s>]/i.test(source.slice(0, 4000))) {
       return 'srv3';
     }
 
-    if (/<tt[\s>]/i.test(head) || /\.(?:TTML|DFXP)(?:[?#]|$)/.test(upperUrl)) {
+    if (/<tt[\s>]/i.test(source.slice(0, 4000)) || /\.(?:TTML|DFXP)(?:[?#]|$)/.test(upperUrl)) {
       return 'ttml';
     }
 
@@ -560,6 +865,8 @@
     parseSRV3: parseSRV3,
     parseTTML: parseTTML,
     parseASS: parseASS,
+    cleanRollingVTT: cleanRollingVTT,
+    extractLanguage: extractLanguage,
     detectFormat: detectFormat,
     parseTimestamp: parseTimestamp,
     cleanCueText: cleanCueText,

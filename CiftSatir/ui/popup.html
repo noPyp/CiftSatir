@@ -9,141 +9,165 @@
   <body>
     <div class="popup">
       <header class="head">
+        <img src="logo.svg" alt="" width="38" height="38" />
         <div class="brand">
-          <img class="brand-mark" src="logo.svg" alt="ÇiftSatır logosu" width="36" height="36" />
-          <div class="brand-text">
-            <h1>ÇiftSatır</h1>
-            <p>Çift altyazı ile İngilizce öğren</p>
-          </div>
+          <h1>ÇiftSatır</h1>
+          <span id="supportBadge" role="status" class="badge">Kontrol ediliyor…</span>
         </div>
-        <label class="master" title="Altyazı katmanını aç veya kapat">
-          <input id="masterToggle" type="checkbox" />
+        <label class="master">
+          <span id="stateBadge">Kapalı</span>
+          <input id="masterToggle" type="checkbox" role="switch" aria-label="ÇiftSatır" />
           <span class="switch" aria-hidden="true"><span class="knob"></span></span>
-          <span class="sr-only">Altyazıyı aç veya kapat</span>
         </label>
       </header>
-
-      <div class="state-row">
-        <span id="stateBadge" class="badge is-off">Kapalı</span>
-        <span id="supportBadge" class="badge is-muted">Kontrol ediliyor…</span>
+      <div id="preview" class="preview" role="img" aria-label="Altyazı önizlemesi">
+        <span class="preview-label">Önizleme</span>
+        <div class="sample">
+          <span id="sampleEn" lang="en">What a <span>view!</span></span>
+          <span id="sampleTr">Ne güzel bir manzara!</span>
+        </div>
       </div>
-
-      <p id="pageMessage" class="message">Bu sekme kontrol ediliyor…</p>
-      <div id="recoveryRow" class="recovery is-hidden">
-        <button id="retryButton" class="btn btn-small" type="button">Yeniden dene</button>
-        <button id="reloadButton" class="btn btn-small btn-ghost" type="button">Sekmeyi yenile</button>
-      </div>
-
-      <p id="diagLine" class="diag-line is-hidden"></p>
-
-      <section id="subtitleCard" class="card">
-        <div class="card-head">
-          <h2>Altyazı</h2>
-          <span class="card-note">Bu sekme</span>
+      <main id="home">
+        <div id="recoveryRow" class="recovery is-hidden">
+          <button id="retryButton" class="btn" type="button"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2 6M20 5v6h-6"/></svg> Yeniden dene</button>
+          <button id="reloadButton" class="btn btn-ghost" type="button"><svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM3 9h18"/></svg> Sekmeyi yenile</button>
         </div>
-
-        <div class="row">
-          <span class="row-label">İngilizce</span>
-          <label class="mini">
-            <input id="englishToggle" type="checkbox" />
-            <span class="mini-track" aria-hidden="true"><span class="mini-knob"></span></span>
-            <span class="sr-only">İngilizce altyazıyı aç veya kapat</span>
+        <section id="subtitleCard" class="card" aria-label="Altyazı ayarları">
+          <label class="row setting">
+            <span class="symbol"><span class="lang" aria-hidden="true">EN</span></span>İngilizce
+            <input id="englishToggle" type="checkbox" role="switch" />
+            <span class="switch" aria-hidden="true"><span class="knob"></span></span>
           </label>
-        </div>
-
-        <div class="row">
-          <span class="row-label">Türkçe</span>
-          <label class="mini">
-            <input id="turkishToggle" type="checkbox" />
-            <span class="mini-track" aria-hidden="true"><span class="mini-knob"></span></span>
-            <span class="sr-only">Türkçe altyazıyı aç veya kapat</span>
+          <label class="row setting">
+            <span class="symbol"><span class="lang" aria-hidden="true">TR</span></span>Türkçe
+            <input id="turkishToggle" type="checkbox" role="switch" />
+            <span class="switch" aria-hidden="true"><span class="knob"></span></span>
           </label>
-        </div>
-
-        <div class="row">
-          <span class="row-label">Türkçeyi bulanıklaştır <span class="muted">(B)</span></span>
-          <label class="mini">
-            <input id="blurToggle" type="checkbox" />
-            <span class="mini-track" aria-hidden="true"><span class="mini-knob"></span></span>
-            <span class="sr-only">Türkçe altyazıyı bulanıklaştır</span>
+          <label class="row setting">
+            <span class="symbol"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3l18 18M9 5.5A11 11 0 0 1 12 5c6 0 10 7 10 7a18 18 0 0 1-3 3.6M6 7c-2.4 1.7-4 5-4 5s4 7 10 7c1.6 0 3.1-.5 4.4-1.1M10 10a3 3 0 0 0 4 4"/></svg></span>Türkçeyi bulanıklaştır<kbd aria-hidden="true">B</kbd>
+            <input id="blurToggle" type="checkbox" role="switch" />
+            <span class="switch" aria-hidden="true"><span class="knob"></span></span>
           </label>
-        </div>
-
-        <div class="row row-column">
-          <div class="row-top">
-            <span class="row-label">Yazı boyutu</span>
-            <span id="sizeValue" class="row-value">100%</span>
+          <div class="row size">
+            <label for="sizeRange"><span class="symbol"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m2 18 5-13h1l5 13m-9-4h7m10 4v-6a3 3 0 0 0-5-2m5 4h-3a2.2 2.2 0 1 0 3 2"/></svg></span>Yazı boyutu</label>
+            <input id="sizeRange" class="range" type="range" min="70" max="180" step="5" value="100" />
+            <output id="sizeValue" for="sizeRange" class="row-value">100%</output>
           </div>
-          <input id="sizeRange" class="range" type="range" min="70" max="180" step="5" value="100" aria-label="Altyazı yazı boyutu" />
-        </div>
-
-        <div class="row row-column">
-          <div class="row-top">
-            <span class="row-label">Konum</span>
+          <div class="row placement">
+            <span class="symbol"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M8 15h8"/></svg></span>Konum
+            <div id="positionGroup" class="segmented" role="group" aria-label="Altyazı konumu">
+              <button type="button" data-position="bottom">Alt</button>
+              <button type="button" data-position="middle">Orta</button>
+              <button type="button" data-position="top">Üst</button>
+            </div>
           </div>
-          <div id="positionGroup" class="segmented" role="group" aria-label="Altyazı konumu">
-            <button type="button" data-position="bottom">Alt</button>
-            <button type="button" data-position="middle">Orta</button>
-            <button type="button" data-position="top">Üst</button>
-          </div>
+          <button class="row link-row" id="styleButton" type="button" aria-controls="styleDetails">
+            <span class="symbol"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21a9 9 0 1 1 9-9 3.3 3.3 0 0 1-3.5 3.5h-3a1.7 1.7 0 0 0-1.4 2.7A1.7 1.7 0 0 1 12 21Z"/><g fill="currentColor" stroke="none"><circle cx="7.5" cy="12" r="1.3"/><circle cx="11" cy="7.8" r="1.3"/><circle cx="16.3" cy="9.3" r="1.3"/></g></svg></span>Görünüm ve renkler
+            <span class="swatches" aria-hidden="true"><i></i><i></i><i></i></span><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>
+          </button>
+        </section>
+        <footer>
+          <button id="helpToggle" aria-controls="helpBody" type="button"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.6 2.6 0 1 1 4 2.2c-.9.55-1.5 1-1.5 2.3M12 16.5h.01"/></svg> Yardım</button>
+          <button id="advancedToggle" aria-controls="advanced" type="button"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h4m4 0h10M3 12h10m4 0h4M3 18h4m4 0h10M7 4v4h4V4zM13 10v4h4v-4zM7 16v4h4v-4z"/></svg> Gelişmiş ayarlar</button>
+        </footer>
+      </main>
+      <section id="styleDetails" hidden>
+        <div class="page-title">
+          <button class="back" type="button" aria-label="Geri"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5m6 6-6-6 6-6"/></svg></button>
+          <h2>Görünüm ve renkler</h2>
         </div>
-
-        <p id="subtitleHint" class="hint is-hidden"></p>
+          <div class="card style-body">
+            <div class="row">
+              <span class="row-label">Yazı renkleri</span>
+              <div class="color-picks">
+                <label class="color-chip" title="İngilizce altyazı rengi">
+                  <span>EN</span>
+                  <input id="enColorInput" type="color" value="#f8fbff" aria-label="İngilizce yazı rengi" />
+                </label>
+                <label class="color-chip" title="Türkçe altyazı rengi">
+                  <span>TR</span>
+                  <input id="trColorInput" type="color" value="#dff7e6" aria-label="Türkçe yazı rengi" />
+                </label>
+              </div>
+            </div>
+            <div class="row">
+              <span class="row-label">Kelime vurgu rengi</span>
+              <div class="color-picks">
+                <label class="color-chip" title="İngilizce kelimenin üzerine gelince çıkan vurgu rengi">
+                  <span>Vurgu</span>
+                  <input id="hoverColorInput" type="color" value="#38bdf8" aria-label="Kelime üzerine gelme vurgu rengi" />
+                </label>
+              </div>
+            </div>
+            <div class="row row-column">
+              <div class="row-top">
+                <span class="row-label">Arka plan opaklığı</span>
+                <span id="bgOpacityValue" class="row-value">58%</span>
+              </div>
+              <input id="bgOpacityRange" class="range" type="range" min="0" max="100" step="2" value="58" aria-label="Arka plan siyah bar opaklığı" />
+            </div>
+            <div class="row row-column">
+              <div class="row-top">
+                <span class="row-label">Altyazı gölgesi</span>
+              </div>
+              <div id="shadowGroup" class="segmented" role="group" aria-label="Altyazı gölgesi">
+                <button type="button" data-shadow="none">Yok</button>
+                <button type="button" data-shadow="soft">Hafif</button>
+                <button type="button" data-shadow="strong">Güçlü</button>
+              </div>
+            </div>
+            <div class="row">
+              <button id="resetStyleButton" class="btn btn-small btn-ghost" type="button">Görünümü sıfırla</button>
+            </div>
+          </div>
       </section>
-
-      <section class="card">
-        <div class="card-head">
-          <h2>Öğrenme</h2>
-          <span id="libCount" class="count-pill">0 kelime</span>
+      <section id="helpBody" hidden>
+        <div class="page-title">
+          <button class="back" type="button" aria-label="Geri"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5m6 6-6-6 6-6"/></svg></button>
+          <h2>Yardım</h2>
         </div>
-        <button id="openSite" class="btn btn-primary" type="button">İngilizce Öğrenme Sitesini Aç</button>
-        <button id="openLibrary" class="btn" type="button">Kelime Kütüphanem</button>
-        <div class="export-row">
-          <button id="exportAnki" class="btn btn-small btn-ghost" type="button">Anki (.tsv)</button>
-          <button id="exportJson" class="btn btn-small btn-ghost" type="button">JSON Yedek</button>
-        </div>
-        <p id="libraryHint" class="hint">Kütüphanen henüz boş. Altyazıda bir kelimeye tıkla, paneldeki ☆ ile kaydet; kelimeler burada birikir.</p>
-      </section>
-
-      <section class="card card-quiet">
-        <button id="helpToggle" class="link-btn" type="button" aria-expanded="false">
-          Bu sayfada çalışmıyor mu?
-          <span id="helpArrow" class="arrow" aria-hidden="true">▾</span>
-        </button>
-        <div id="helpBody" class="help is-hidden">
+        <div class="card help">
+          <h3>Bu sekme</h3>
+          <p id="pageMessage" class="message"></p>
+          <p id="subtitleHint" class="hint is-hidden"></p>
+          <h3>Altyazı görünmüyor mu?</h3>
           <ol>
-            <li>Videoyu başlatın; altyazı oynatıcıdan gelir.</li>
-            <li>Altyazı yoksa <strong>.srt</strong> / <strong>.vtt</strong> dosyanızı videonun üzerine sürükleyin.</li>
-            <li>Eklentiyi yeni yüklediyseniz sekmeyi bir kez yenileyin.</li>
+            <li>Videoyu başlatın ve oynatıcının altyazısını açın.</li>
+            <li>Altyazı yoksa bir <strong>.srt</strong> veya <strong>.vtt</strong> dosyasını videonun üzerine sürükleyin.</li>
+            <li>Eklentiyi yeni yüklediyseniz sekmeyi yenileyin.</li>
           </ol>
-          <button id="diagnoseButton" class="btn btn-small" type="button">Bu sayfayı incele</button>
+          <h3>Klavye kısayolları</h3>
+          <p><kbd>A</kbd> / <kbd>D</kbd> Önceki veya sonraki cümle</p>
+          <p><kbd>R</kbd> Cümleyi tekrarla</p>
+          <p><kbd>B</kbd> Türkçe satırı bulanıklaştır</p>
+          <p><kbd>[</kbd> / <kbd>]</kbd> Altyazıyı 0,10 sn kaydır</p>
+          <p id="diagLine" class="diag-line is-hidden"></p>
+          <button id="diagnoseButton" class="btn" type="button">Bu sayfayı incele</button>
           <pre id="diagnoseOut" class="diagnose is-hidden"></pre>
         </div>
       </section>
-
-      <details id="advanced" class="advanced">
-        <summary>Gelişmiş ayarlar</summary>
-        <div class="advanced-body">
+      <section id="advanced" hidden>
+        <div class="page-title">
+          <button class="back" type="button" aria-label="Geri"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5m6 6-6-6 6-6"/></svg></button>
+          <h2>Gelişmiş ayarlar</h2>
+        </div>
+        <div class="card advanced-body">
           <label class="field-label" for="siteUrlInput">Öğrenme sitesi adresi</label>
           <div class="inline">
             <input id="siteUrlInput" class="input" type="url" spellcheck="false" autocomplete="off" />
             <button id="saveSiteUrl" class="btn btn-small" type="button">Kaydet</button>
           </div>
           <p class="hint">
-            Site yerel sunucuda çalışırken adres <code>http://127.0.0.1:5173/</code> olur.
-            Sunucu kapalıysa aşağıdaki dosya açılır.
+            Yerel sunucu kapalıysa yedek dosya açılır.
           </p>
-
-          <label class="field-label" for="siteFileInput">Yedek: derlenmiş site dosyası</label>
+          <label class="field-label" for="siteFileInput">Yedek site dosyası</label>
           <div class="inline">
             <input id="siteFileInput" class="input" type="url" spellcheck="false" autocomplete="off" />
             <button id="saveSiteFile" class="btn btn-small" type="button">Kaydet</button>
           </div>
           <p class="hint">
-            Yerel sunucu çalışmıyorsa site bu dosyadan açılır. Kütüphane eşitlemesi için
-            Opera'da eklentiye <strong>“Dosya URL'lerine erişime izin ver”</strong> verilmeli.
+            Eşitleme için tarayıcıdan dosya erişimine izin verin.
           </p>
-
           <label class="field-label" for="apiKeyInput">
             Claude API anahtarı <span class="muted">(isteğe bağlı)</span>
           </label>
@@ -156,20 +180,16 @@
             <button id="clearKeyButton" class="link-btn danger" type="button" disabled>Anahtarı sil</button>
           </div>
           <p class="hint">
-            Gerekli değil: çeviri, anlamlar ve 5 örnek cümle ücretsiz kaynaklardan gelir.
-            Anahtar yalnızca cümle üretiminde yedek olarak kullanılır.
+            Yalnızca örnek cümleler için yedek olarak kullanılır.
           </p>
-
           <div class="key-row key-row-spread">
             <button id="clearCache" class="btn btn-small btn-ghost" type="button">Önbelleği temizle</button>
             <span id="swStatus" class="sw-status">Arka plan servisi kontrol ediliyor…</span>
           </div>
         </div>
-      </details>
-
+      </section>
       <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
     </div>
-
     <script src="../shared/constants.js"></script>
     <script src="../shared/messaging.js"></script>
     <script src="popup.js"></script>

@@ -65,7 +65,6 @@ for (const type of tabMessages) {
 }
 
 const workerMessages = [
-  { type: 'library-count' },
   { type: 'set-api-key' },
   { type: 'clear-cache' },
   { type: 'get-settings', via: 'getSettings' },

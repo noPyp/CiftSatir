@@ -29,6 +29,23 @@
   display: none;
 }
 
+.dualsub-sync-badge {
+  display: inline-block;
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.88);
+  border: 1px solid rgba(56, 189, 248, 0.55);
+  color: #e0f2fe;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  line-height: 1.4;
+}
+
+.dualsub-sync-badge.is-hidden {
+  display: none;
+}
+
 .dualsub-line {
   display: inline-block;
   max-width: 100%;
@@ -92,19 +109,19 @@
 }
 
 .dualsub-word.is-phrase-selected {
-  background: rgba(56, 189, 248, 0.45);
+  background: rgba(var(--dualsub-hover-rgb, 56, 189, 248), 0.45);
   color: #ffffff;
 }
 
 .dualsub-word:hover,
 .dualsub-word:focus-visible {
-  background: rgba(56, 189, 248, 0.35);
+  background: rgba(var(--dualsub-hover-rgb, 56, 189, 248), 0.35);
   color: #ffffff;
   outline: none;
 }
 
 .dualsub-word:active {
-  background: rgba(56, 189, 248, 0.6);
+  background: rgba(var(--dualsub-hover-rgb, 56, 189, 248), 0.6);
 }
 
 /* ---- Meaning panel: sits directly above the subtitle block ---- */
@@ -388,8 +405,17 @@
 /* The extension reads the rendered captions and repeats them in its own two
    lines. Hiding the player's box with opacity keeps the DOM updating, so the
    capture does not stop when the box is no longer visible. */
-html.dualsub-youtube-dom .ytp-caption-window-container,
-html.dualsub-own-captions .ytp-caption-window-container {
+/* A watch player and a hovered suggestion can coexist. Leave YouTube's
+   own preview captions and pointer handling untouched. */
+html:is(.dualsub-youtube-dom, .dualsub-own-captions)
+  .ytp-caption-window-container:not(:is(
+    ytd-video-preview, ytm-video-preview, ytd-moving-thumbnail-renderer,
+    #inline-preview-player, #inline-preview-player-container, #video-preview,
+    .ytp-inline-preview-mode, ytd-thumbnail, yt-thumbnail-view-model,
+    ytd-rich-item-renderer, ytd-video-renderer, ytd-grid-video-renderer,
+    ytd-compact-video-renderer, yt-lockup-view-model
+  ) *),
+html.dualsub-own-captions .player-timedtext {
   opacity: 0 !important;
 }
 
@@ -397,7 +423,7 @@ html.dualsub-own-captions .ytp-caption-window-container {
    While our own two lines are visible, the player's caption container is
    hidden so the sentence is not painted twice. These class names belong to the
    players that render their own captions while keeping the text out of
-   `<video>.textTracks`: Video.js, Plyr, DPlayer, ArtPlayer and JW Player.
+   `<video>.textTracks`: Video.js, Plyr, DPlayer, ArtPlayer, Shaka and JW Player.
    `visibility` is used rather than `display` so the player's layout and its own
    caption bookkeeping keep working; the extension reads the track/cue list, not
    the painted node. */
@@ -405,6 +431,7 @@ html.dualsub-own-captions .vjs-text-track-display,
 html.dualsub-own-captions .plyr__captions,
 html.dualsub-own-captions .dplayer-subtitle,
 html.dualsub-own-captions .art-subtitle,
+html.dualsub-own-captions .shaka-text-container,
 html.dualsub-own-captions .jw-text-track-display,
 html.dualsub-own-captions .jw-text-track-container {
   visibility: hidden !important;

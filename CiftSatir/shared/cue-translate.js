@@ -9,7 +9,7 @@
   // browser (test/cue-translate-check.js).
 
   const MAX_TEXT_LENGTH = 400;
-  const LOOKAHEAD_SECONDS = 40;
+  const LOOKAHEAD_SECONDS = 90;
 
   function textOf(cue) {
     return String((cue && cue.text) || '').trim();

@@ -88,14 +88,16 @@
       }
 
       const previous = result[kind];
-      if (previous && previous.cues.length === cues.length) {
+      const nextTail = cues[cues.length - 1].start + ':' + cues[cues.length - 1].text;
+      if (previous && previous.cues.length === cues.length && previous.tail === nextTail) {
         return false;
       }
 
       result[kind] = {
         language: track.language,
         label: track.label,
-        cues: cues
+        cues: cues,
+        tail: nextTail
       };
       ctx.emit('cues', { kind: kind, cues: cues, source: 'embedded-track' });
       return true;

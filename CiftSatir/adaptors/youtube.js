@@ -25,6 +25,44 @@
     }
   }
 
+  // null means Shorts, where even the generic readers must stay off.
+  function videoKey() {
+    const loc = global.location;
+    if (/^\/shorts(?:\/|$)/i.test(loc.pathname)) return null;
+    if (!loc.href) return '';
+    const url = new URL(loc.href);
+    const path = /^\/(?:embed|live|v)\/([\w-]+)/.exec(url.pathname);
+    return url.searchParams.get('v') || (path && path[1]) ||
+      (/(^|\.)youtu\.be$/.test(url.hostname) ? url.pathname.slice(1) : '');
+  }
+
+  // Hover players can live inside a card or in a floating player outside
+  // the grid. A muted, small or autoplaying watch video is still a real video.
+  const PREVIEW_ROOTS = [
+    'ytd-video-preview', 'ytm-video-preview', 'ytd-moving-thumbnail-renderer',
+    '#inline-preview-player', '#inline-preview-player-container', '#video-preview',
+    '.ytp-inline-preview-mode', 'ytd-thumbnail', 'yt-thumbnail-view-model',
+    'ytd-rich-item-renderer', 'ytd-video-renderer', 'ytd-grid-video-renderer',
+    'ytd-compact-video-renderer', 'yt-lockup-view-model'
+  ].join(', ');
+
+  function acceptsPlayer(video, key) {
+    if (key === null) return false;
+    if (!video.closest) return true;
+    if (video.closest(
+      'ytd-shorts, ytd-reel-video-renderer, ytm-shorts, ytm-reel-video-renderer, #shorts-player'
+    )) return false;
+    // Filter before binding so generic readers cannot create a clickable
+    // layer over the thumbnail either.
+    if (video.closest(PREVIEW_ROOTS)) return false;
+    const watch = video.closest('ytd-watch-flexy[video-id]');
+    const owner = watch && watch.getAttribute('video-id');
+    if (owner && key && owner !== key) return false;
+    // Avoid attaching a watch page's captions to an inline preview.
+    const main = key && document.getElementById('movie_player');
+    return !main || !main.querySelector('video') || main.contains(video);
+  }
+
   function tracksOf(video) {
     if (!video || !video.textTracks) {
       return [];
@@ -120,17 +158,13 @@
 
   // Some tracks populate their cue list lazily. Forcing the track hidden both
   // materialises the cues and keeps YouTube's own rendering out of the way.
-  async function ensureCues(track) {
+  async function ensureCues(track, hideTrack) {
     let cues = cuesOf(track);
     if (cues.length) {
       return cues;
     }
 
-    try {
-      track.mode = 'hidden';
-    } catch (error) {
-      // A read-only track can still be read; it just cannot be forced.
-    }
+    hideTrack(track);
 
     await new Promise((resolve) => {
       let settled = false;
@@ -160,7 +194,7 @@
   }
 
   function matches(video) {
-    return isYouTube() && Boolean(video);
+    return isYouTube() && Boolean(video) && acceptsPlayer(video, videoKey());
   }
 
   // YouTube does not hand its captions to the browser as TextTracks in most
@@ -173,8 +207,16 @@
   // into the line being spoken; watching it gives a "live" cue that follows the
   // player. Only the current line can be captured this way, which is enough for
   // dual subtitles and for tapping a word.
-  function domCaptionText() {
-    const container = document.querySelector('.ytp-caption-window-container');
+  function captionContainer(video) {
+    const player = video.closest && video.closest('.html5-video-player, #movie_player');
+    if (player) return player.querySelector('.ytp-caption-window-container');
+    // Players without a standard wrapper must not read the first preview
+    // caption on the page as their own.
+    const box = document.querySelector('.ytp-caption-window-container');
+    return box?.closest?.(PREVIEW_ROOTS) ? null : box;
+  }
+
+  function domCaptionText(container) {
     if (!container) {
       return '';
     }
@@ -242,22 +284,27 @@
   //   terminal punctuation  -> immediately
   //   a pause in repainting -> after IDLE_COMMIT_MS
   //   a new burst of speech -> after PAUSE_COMMIT_MS, previous fragment closes
-  //   continuous speech     -> after MAX_BUFFER_AGE_MS (with >= 6 words) or
-  //                            clause break (>= 10 words) or MAX_SENTENCE_WORDS
-  // A finished sentence is held briefly after the caption box empties, so a
-  // short unpunctuated line is readable instead of flashing for one tick.
-  const POLL_MS = 120;
-  const IDLE_COMMIT_MS = 750;
-  const PAUSE_COMMIT_MS = 700;
-  const CLEAR_HOLD_MS = 700;
-  const MAX_SENTENCE_WORDS = 14;
-  const CLAUSE_COMMIT_WORDS = 10;
-  const MAX_BUFFER_AGE_MS = 2800;
-  const MIN_AGE_COMMIT_WORDS = 6;
+  //   continuous speech     -> commit a short phrase by age or word count
+  const POLL_MS = 50;
+  const IDLE_COMMIT_MS = 420;
+  const PAUSE_COMMIT_MS = 400;
+  const LIVE_WINDOW_SECONDS = 2;
+  const MAX_SENTENCE_WORDS = 8;
+  const CLAUSE_COMMIT_WORDS = 5;
+  const MAX_BUFFER_AGE_MS = 650;
+  const MIN_AGE_COMMIT_WORDS = 4;
+
+  // YouTube keeps the old caption nodes and TextTracks during a player swap.
+  // A new session must wait for fresh content, even if the old box stays full.
+  const lastCaption = new WeakMap();
+  const cueOwners = new WeakMap();
 
   function watchRenderedCaptions(video, ctx) {
+    const key = videoKey();
     const builder = DS.sentenceBuilder;
     let timer = 0;
+    let domObserver = null;
+    let observedContainer = null;
     let lastText = '';
     let lastKind = null;
     let lastStart = -Infinity;
@@ -270,6 +317,7 @@
     let bufferOpenedAt = 0;
     let bufferKind = null;
     let lastChangeAt = 0;
+    let lastPaintAt = 0;
 
     // Recent published lines per channel (last 2). YouTube's rolling 2-line
     // caption window keeps the tail of an already-shown sentence visible while
@@ -277,23 +325,27 @@
     // recent published lines to prevent collisions and rapid re-commits.
     const publishedByKind = {};
     const recentPublishedByKind = {};
-    let holdClearKind = null;
-    let holdClearAt = 0;
+    let beforeSeek = '';
 
     const currentTime = () => Number(video.currentTime) || 0;
 
+    const hasFullSource = (kind) => {
+      const source = ctx.cueSource ? ctx.cueSource(kind) : '';
+      return Boolean(source && source !== 'youtube-dom' && source !== 'auto-translate');
+    };
+
     const publish = (kind, text, start) => {
       const cleaned = String(text || '').replace(/\s+/g, ' ').trim();
-      if (!cleaned) {
+      // Never let lagging live DOM Turkish hijack a store that already has a
+      // full timed English track: full EN owns the timeline via aligned TR or
+      // 1:1 lookahead auto-translation on exact [en.start, en.end].
+      if (!cleaned || hasFullSource(kind) || (kind === TR && hasFullSource(EN))) {
         return;
       }
-      // Do not flash identical text back-to-back unless re-anchoring after seek.
       const now = currentTime();
-      const from = Number.isFinite(start) && start >= 0
-        ? Math.min(start, now)
-        : Math.max(0, now - 0.3);
+      const from = Math.min(start, now);
       lastStart = from;
-      lastEnd = now + 3600;
+      lastEnd = now + LIVE_WINDOW_SECONDS;
       lastKind = kind;
 
       // Keep our own line and drop YouTube's overlapping caption box only once
@@ -312,8 +364,6 @@
         }
         recentPublishedByKind[kind] = history;
       }
-      holdClearKind = null;
-      holdClearAt = 0;
       ctx.emit('cues', {
         kind: kind,
         cues: [{ start: from, end: lastEnd, text: cleaned }],
@@ -328,7 +378,10 @@
       if (lastKind === kind) {
         lastKind = null;
       }
-      ctx.emit('cues', { kind: kind, cues: [], source: 'youtube-dom' });
+      if (hasFullSource(kind)) {
+        return;
+      }
+      ctx.emit('cues', { kind: kind, cues: [], source: 'youtube-dom', confidence: 'live' });
     };
 
     const dropBuffer = () => {
@@ -366,54 +419,39 @@
       return result;
     };
 
+    // YouTube may keep the old caption visible until the first repaint
+    // after a seek. Do not move that line to the new playback position.
+    const onSeeking = () => {
+      if (lastText) beforeSeek = lastText;
+      lastText = '';
+      lastChangeAt = 0;
+      dropBuffer();
+      if (lastKind) clear(lastKind);
+    };
+
     const tick = () => {
-      const text = domCaptionText();
+      if (ctx.isCurrent && !ctx.isCurrent()) return;
+      if (video.seeking) return;
+      const container = captionContainer(video);
+      const text = domCaptionText(container);
+      if (beforeSeek && text === beforeSeek) return;
+      beforeSeek = '';
+      if (container) {
+        const previous = lastCaption.get(container);
+        if (previous && previous.key !== key && previous.text === text) return;
+        if (!previous || previous.text !== text) lastCaption.set(container, { key, text });
+      }
       const at = currentTime();
-      const now = Date.now();
+      const now = at * 1000;
 
       if (!text) {
-        if (buffer) {
-          const held = buffer;
-          const heldKind = bufferKind || EN;
-          const heldStart = bufferStart;
-          dropBuffer();
-          lastText = '';
-
-          // The caption box emptied mid-sentence. What was said is more useful
-          // than nothing, so a real fragment is shown and held briefly.
-          if (builder.wordCount(held) >= 2) {
-            publish(heldKind, held, heldStart);
-            holdClearKind = heldKind;
-            holdClearAt = now + CLEAR_HOLD_MS;
-            return;
-          }
-
-          if (heldKind) {
-            clear(heldKind);
-          }
-          return;
-        }
-
+        dropBuffer();
         lastText = '';
-
-        if (holdClearKind) {
-          if (now < holdClearAt) {
-            return;
-          }
-          clear(holdClearKind);
-          holdClearKind = null;
-          holdClearAt = 0;
-          return;
-        }
-
         if (lastKind) {
           clear(lastKind);
         }
         return;
       }
-
-      holdClearKind = null;
-      holdClearAt = 0;
 
       // A foreign caption (French, Spanish, ...) must not be filed into the
       // Turkish channel. That used to show untranslated foreign text under the
@@ -435,30 +473,29 @@
         // continuous speech has been buffered long enough to stay readable.
         if (buffer) {
           const wordsNow = builder.wordCount(buffer);
-          const idleReady = now - lastChangeAt >= IDLE_COMMIT_MS && wordsNow >= 2;
-          const ageReady = bufferOpenedAt && now - bufferOpenedAt >= MAX_BUFFER_AGE_MS && wordsNow >= MIN_AGE_COMMIT_WORDS;
+          // Use playback time for speech and wall time only when the clock
+          // is stopped (paused videos must still show the current sentence).
+          const idle = video.paused ? Date.now() - lastPaintAt : now - lastChangeAt;
+          const idleReady = idle >= (wordsNow >= 3 ? 160 : IDLE_COMMIT_MS) && wordsNow >= 2;
+          const ageReady = now - bufferOpenedAt >= MAX_BUFFER_AGE_MS && wordsNow >= MIN_AGE_COMMIT_WORDS;
           if (idleReady || ageReady) {
             commit();
             return;
           }
         }
-        // The player still paints the same caption, but the playhead can have
-        // moved outside the cue published for it (typically after seeking
-        // backwards). Re-publishing re-anchors the start time; without this the
-        // store had no cue at the new position and the subtitle vanished until
-        // YouTube happened to change the text.
-        if (lastKind && (at < lastStart - 0.1 || at > lastEnd - 0.5)) {
+        if (lastKind && at > lastEnd - 0.5 && at < lastEnd) {
           const shown = publishedByKind[lastKind];
           if (shown) {
-            publish(lastKind, shown, Math.max(0, at - 0.3));
+            publish(lastKind, shown, lastStart);
           }
         }
         return;
       }
 
-      const gap = lastChangeAt ? now - lastChangeAt : 0;
+      const gap = lastText ? now - lastChangeAt : 0;
       lastText = text;
       lastChangeAt = now;
+      lastPaintAt = Date.now();
 
       if (lastKind && lastKind !== kind) {
         dropBuffer();
@@ -487,7 +524,7 @@
 
       if (!buffer) {
         buffer = fragment;
-        bufferStart = Math.max(0, at - 0.25);
+        bufferStart = at;
         bufferOpenedAt = now;
         bufferKind = kind;
       } else {
@@ -505,7 +542,7 @@
           const k = bufferKind || kind;
           if (split.rest) {
             buffer = split.rest;
-            bufferStart = Math.max(0, at - 0.15);
+            bufferStart = at;
             bufferOpenedAt = now;
             bufferKind = k;
           } else {
@@ -522,18 +559,62 @@
       const count = builder.wordCount(buffer);
       const clauseReady = count >= CLAUSE_COMMIT_WORDS &&
         typeof builder.isClauseEnd === 'function' && builder.isClauseEnd(buffer);
-      const ageReady = bufferOpenedAt && now - bufferOpenedAt >= MAX_BUFFER_AGE_MS && count >= MIN_AGE_COMMIT_WORDS;
+      const ageReady = now - bufferOpenedAt >= MAX_BUFFER_AGE_MS && count >= MIN_AGE_COMMIT_WORDS;
 
       if (builder.isTerminal(buffer) || count >= MAX_SENTENCE_WORDS || clauseReady || ageReady) {
         commit();
       }
     };
 
-    timer = global.setInterval(tick, POLL_MS);
+    const ensureDomObserver = () => {
+      if (typeof MutationObserver !== 'function') {
+        return;
+      }
+      const container = captionContainer(video);
+      if (!container || container === observedContainer) {
+        return;
+      }
+      if (domObserver) {
+        try {
+          domObserver.disconnect();
+        } catch (error) {
+          // Best-effort.
+        }
+      }
+      observedContainer = container;
+      try {
+        domObserver = new MutationObserver(() => tick());
+        domObserver.observe(container, { childList: true, subtree: true, characterData: true });
+      } catch (error) {
+        domObserver = null;
+        observedContainer = null;
+      }
+    };
+
+    const pollTick = () => {
+      ensureDomObserver();
+      tick();
+    };
+
+    timer = global.setInterval(pollTick, POLL_MS);
+    video.addEventListener?.('seeking', onSeeking);
+    video.addEventListener?.('seeked', pollTick);
+    ensureDomObserver();
 
     return {
       detach: () => {
         global.clearInterval(timer);
+        video.removeEventListener?.('seeking', onSeeking);
+        video.removeEventListener?.('seeked', pollTick);
+        if (domObserver) {
+          try {
+            domObserver.disconnect();
+          } catch (error) {
+            // Best-effort.
+          }
+          domObserver = null;
+          observedContainer = null;
+        }
         if (nativeHidden) {
           nativeHidden = false;
           releaseNativeHide();
@@ -543,6 +624,7 @@
   }
 
   async function attach(video, ctx) {
+    const key = videoKey();
     const tracks = tracksOf(video);
     if (!tracks.length) {
       // YouTube keeps the caption text in its own DOM layer; follow that. The
@@ -552,12 +634,39 @@
     }
 
     const candidates = [];
+    const listeners = [];
+    const hideTrack = (track) => {
+      try {
+        const mode = track.mode;
+        if (mode === 'hidden') return;
+        track.mode = 'hidden';
+        listeners.push(() => {
+          if (track.mode === 'hidden') track.mode = mode;
+        });
+      } catch (error) {
+        // Some tracks are read-only.
+      }
+    };
 
     for (const track of tracks) {
-      const cues = await ensureCues(track);
+      const cues = await ensureCues(track, hideTrack);
+      if (ctx.isCurrent && !ctx.isCurrent()) {
+        listeners.forEach((off) => off());
+        return { live: true };
+      }
       if (!cues.length) {
         continue;
       }
+      const first = track.cues[0];
+      if (cueOwners.has(first) && cueOwners.get(first) !== key) {
+        const refresh = () => {
+          if (track.cues && track.cues[0] !== first) video.__dualsubCheckSource?.();
+        };
+        track.addEventListener('cuechange', refresh);
+        listeners.push(() => track.removeEventListener('cuechange', refresh));
+        continue;
+      }
+      cueOwners.set(first, key);
 
       const kind = kindOf(track, cues);
       if (!kind) {
@@ -573,7 +682,6 @@
     }
 
     const result = { en: null, tr: null };
-    const listeners = [];
 
     for (const kind of [EN, TR]) {
       const forKind = candidates.filter((item) => item.kind === kind);
@@ -591,7 +699,17 @@
       // they are rebuilt into sentences here as well. Human tracks are already
       // written as subtitles and are left untouched.
       let rawCount = chosen.cues.length;
-      const cues = chosen.auto ? DS.sentenceBuilder.group(chosen.cues) : chosen.cues;
+      let rawTail = rawCount ? chosen.cues[rawCount - 1].start + ':' + chosen.cues[rawCount - 1].text : '';
+      const prepareCues = (list) => {
+        if (!chosen.auto) {
+          return list;
+        }
+        const cleaned = DS.parsers && typeof DS.parsers.cleanRollingVTT === 'function'
+          ? DS.parsers.cleanRollingVTT(list)
+          : list;
+        return DS.sentenceBuilder.group(cleaned);
+      };
+      const cues = prepareCues(chosen.cues);
 
       result[kind] = {
         language: chosen.track.language,
@@ -603,18 +721,19 @@
       ctx.emit('cues', { kind: kind, cues: cues, source: source });
 
       if (ctx.getSetting('hideNativeSubtitles') !== false) {
-        try {
-          chosen.track.mode = 'hidden';
-        } catch (error) {
-          // Read-only tracks keep rendering; the overlay sits above them.
-        }
+        hideTrack(chosen.track);
       }
 
       const onChange = () => {
         const refreshed = cuesOf(chosen.track);
-        if (refreshed.length && refreshed.length !== rawCount) {
+        if (refreshed.length) cueOwners.set(chosen.track.cues[0], key);
+        const tail = refreshed.length
+          ? refreshed[refreshed.length - 1].start + ':' + refreshed[refreshed.length - 1].text
+          : '';
+        if (refreshed.length && (refreshed.length !== rawCount || tail !== rawTail)) {
           rawCount = refreshed.length;
-          const next = chosen.auto ? DS.sentenceBuilder.group(refreshed) : refreshed;
+          rawTail = tail;
+          const next = prepareCues(refreshed);
           ctx.emit('cues', { kind: kind, cues: next, source: source });
         }
       };
@@ -655,6 +774,8 @@
   DS.adaptors = DS.adaptors || {};
   DS.adaptors.youtube = {
     isYouTube: isYouTube,
+    videoKey: videoKey,
+    acceptsPlayer: acceptsPlayer,
     cleanText: cleanText,
     cuesOf: cuesOf,
     kindOf: kindOf,

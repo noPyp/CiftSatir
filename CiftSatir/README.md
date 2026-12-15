@@ -25,7 +25,7 @@ düğmesi bu adresi açar; sunucu kapalıysa aynı sitenin derlenmiş tek dosyas
 
 | Alan | Davranış |
 |---|---|
-| YouTube | Önce `video.textTracks`; oynatıcı altyazıyı kendi DOM katmanına çiziyorsa (çoğu oturumda böyle) canlı DOM satırı okunur. Otomatik altyazı parçaları **cümle tamamlanana kadar** birleştirilir, kelime kelime gösterilmez |
+| YouTube | Video değiştiğinde önceki altyazılar temizlenir. Eklenti, açık videonun altyazı parçalarını veya oynatıcıdaki canlı satırı okur ve otomatik altyazı parçalarını cümleler halinde birleştirir. Shorts’ta devre dışıdır. Normal videoya dönünce kayıtlı ayar geçerli olur. |
 | Netflix | Oynatıcının DOM'a çizdiği satırlar canlı yakalanır (gerçek track varsa ona bırakır) |
 | Diğer HTML5 | `<track>` / TextTrack okuyucu; oynatıcı `.vtt`/`.srt` dosyasını ağdan çekiyorsa yakalanır; olmayan sitelerde sürükle-bırak |
 | TR altyazı | Varsa doğrudan kullanılır; yoksa İngilizce satırlar ücretsiz çeviriyle üretilir |
@@ -52,7 +52,7 @@ node test/cue-translate-check.js   # İngilizce-only video için satır çeviris
 node test/adaptor-check.js         # YouTube + Netflix adaptörleri (simülasyon)
 node test/players-check.js         # 8 oynatıcı altyapısı + kaynak değişimi (91 kontrol)
 node test/popup-check.js           # popup durumları: takılan mesaj, retry, kalıcılık (13 kontrol)
-node test/youtube-harvest-check.js # YouTube ikinci dil toplayıcısı + json3 yedeği (11 kontrol)
+node test/youtube-harvest-check.js # YouTube altyazı seçimi, zamanlama biçimleri ve video geçişleri
 ```
 
 Gerçek tarayıcı testi (Edge gerekir):
@@ -60,7 +60,7 @@ Gerçek tarayıcı testi (Edge gerekir):
 ```powershell
 node test/live-check.js            # gerçek Edge + gerçek eklenti (18 canlı kontrol)
 node test/lifecycle-check.js       # gerçek Edge: video/sayfa değişimi, kalıcılık (53 kontrol)
-node test/live-youtube-dom.js      # YouTube origin'inde DOM altyazı yolu (14 kontrol)
+node test/live-youtube-dom.js      # YouTube oynatıcı simülasyonunda çift satır, sarma, hız ve Shorts
 node test/live-netflix-dom.js      # Netflix origin'inde DOM altyazı yolu (7 kontrol)
 ```
 
@@ -113,7 +113,9 @@ node tests/smoke.js                # gerçek tarayıcı, 25 test
 
 `test/test-page.html` elle deneme içindir: `<track>` yolu, dosya sürükleme ve
 `fetch()` ile VTT çekme. Videoda kısayollar:
-- **`[`** / **`]`** — altyazı senkronunu 0,25 sn kaydırır
+- **`[`** / **`]`** — iki satırı 0,10 sn erkene alır veya geciktirir
+- **`{`** / **`}`** — iki satırı 0,50 sn erkene alır veya geciktirir
+- **`\`** — zaman kaydırmasını sıfırlar
 - **`A`** / **`D`** (veya `Shift+←` / `Shift+→`) — önceki / sonraki altyazı cümlesine atlar
 - **`R`** — mevcut cümleyi baştan tekrarlar
 - **`B`** — Türkçe bulanıklaştırma modunu (Blur Mode) açar/kapatır
@@ -349,13 +351,12 @@ ağ izni değildir. `tabs` izni istenmez.
   yakalanır. Geriye sarıp daha önce hiç görülmemiş bir sahneye gidilirse o
   satırlar boş kalır. Bitmap (resim) altyazılar okunamaz. Netflix'te dil olarak
   Türkçe seçiliyse yakalanan satır Türkçedir; tıklanacak İngilizce satır olmaz.
-- **YouTube:** Önce TextTrack okunur. YouTube çoğu oturumda altyazıyı `video.textTracks`
-  yerine kendi DOM katmanına çizdiği için o katman da canlı okunur; bu yolda yalnızca
-  **ekrandaki cümle** yakalanır (geçmiş/gelecek satırlar yoktur). Otomatik altyazı
-  kelime kelime boyandığı için parçalar birleştirilir ve satır, cümle bitince
-  (noktalama veya konuşma arası) bir bütün olarak gösterilir. Noktalama içermeyen
-  çok uzun bir monolog en fazla 22 kelimede bölünür. Videoya gömülü (yakılmış)
-  altyazı varsa okunacak metin yoktur; `.srt` sürüklenebilir.
+- **YouTube** — İnsanların hazırladığı altyazılarda satır zamanları, otomatik
+  altyazılarda varsa kelime zamanları kullanılır. ÇiftSatır iki satırı video
+  saatine göre birlikte gösterir. YouTube yalnızca ekrandaki metni veriyorsa
+  eklenti o anki parçaları birleştirir. Bu durumda kısa bir gecikme olabilir.
+  Sarma sırasında eski satır temizlenir ve yeni metin beklenir.
+  Görüntüye gömülü altyazılar okunamaz. Ayrı bir `.srt` dosyası yüklenebilir.
 - **Doğrulama:** YouTube'un altyazı isteği bu test ortamında (headless, bot koruması)
   boş döndüğü için **gerçek YouTube altyazısıyla uçtan uca deneme yapılamadı**. DOM
   yakalayıcısı simülasyonla; enjeksiyon, iframe ve ağ yakalama gerçek tarayıcıda

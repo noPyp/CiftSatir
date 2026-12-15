@@ -19,7 +19,7 @@
     }
   }
 
-  function hideOverlay(overlay) {
+  function hideOverlay(overlay, keepNativeHidden = false) {
     if (!overlay) {
       return;
     }
@@ -28,7 +28,7 @@
       overlay.classList.add(HIDDEN_CLASS);
     }
 
-    setNativeCaptionsHidden(false);
+    setNativeCaptionsHidden(keepNativeHidden);
     overlay.__dualsubSignature = '';
   }
 
@@ -212,6 +212,50 @@
     return true;
   }
 
+  const SHADOW_VALUES = {
+    none: 'none',
+    soft: '0 2px 4px rgba(0, 0, 0, 0.8)',
+    strong: '-1px -1px 0 rgba(0, 0, 0, 0.95), 1px -1px 0 rgba(0, 0, 0, 0.95), -1px 1px 0 rgba(0, 0, 0, 0.95), 1px 1px 0 rgba(0, 0, 0, 0.95), 0 2px 6px rgba(0, 0, 0, 0.95)'
+  };
+
+  function hexToRgb(hex) {
+    const clean = String(hex || '').replace(/^#/, '');
+    if (!/^[0-9a-f]{6}$/i.test(clean)) {
+      return '56, 189, 248';
+    }
+    const r = parseInt(clean.slice(0, 2), 16);
+    const g = parseInt(clean.slice(2, 4), 16);
+    const b = parseInt(clean.slice(4, 6), 16);
+    return r + ', ' + g + ', ' + b;
+  }
+
+  function applyAppearance(overlay, settings) {
+    if (!overlay || !settings) {
+      return;
+    }
+    const enColor = /^#[0-9a-f]{6}$/i.test(String(settings.enColor || ''))
+      ? settings.enColor
+      : '#f8fbff';
+    const trColor = /^#[0-9a-f]{6}$/i.test(String(settings.trColor || ''))
+      ? settings.trColor
+      : '#dff7e6';
+    const hoverColor = /^#[0-9a-f]{6}$/i.test(String(settings.hoverColor || ''))
+      ? settings.hoverColor
+      : '#38bdf8';
+    const rawOpacity = Number(settings.bgOpacity);
+    const bgOpacity = Number.isFinite(rawOpacity)
+      ? Math.min(100, Math.max(0, rawOpacity)) / 100
+      : 0.58;
+    const shadow = SHADOW_VALUES[settings.textShadow] || SHADOW_VALUES.soft;
+
+    overlay.style.setProperty('--dualsub-en-color', enColor);
+    overlay.style.setProperty('--dualsub-tr-color', trColor);
+    overlay.style.setProperty('--dualsub-hover-color', hoverColor);
+    overlay.style.setProperty('--dualsub-hover-rgb', hexToRgb(hoverColor));
+    overlay.style.setProperty('--dualsub-bg-opacity', String(bgOpacity));
+    overlay.style.setProperty('--dualsub-text-shadow', shadow);
+  }
+
   function markStarredWords(words, starredKeys) {
     if (!Array.isArray(words) || !words.length) {
       return;
@@ -326,13 +370,28 @@
     }
 
     const time = Number(video.currentTime) || 0;
-    const enCue = store.has(EN) ? store.at(EN, time) : null;
-    const trCue = store.has(TR) ? store.at(TR, time) : null;
+    let enCue = null;
+    let trCue = null;
+
+    if (typeof store.pairAt === 'function') {
+      const pair = store.pairAt(time);
+      enCue = pair.en;
+      trCue = pair.tr;
+    } else {
+      enCue = store.has(EN) ? store.at(EN, time) : null;
+      trCue = store.has(TR) ? store.at(TR, time) : null;
+      if (!enCue && trCue && store.has(EN)) {
+        trCue = null;
+      }
+    }
+
     const enText = enCue ? enCue.text : '';
     const trText = trCue ? trCue.text : '';
 
     if (!enText && !trText) {
-      hideOverlay(overlay);
+      // YouTube can keep its last rolling line painted through a real pause.
+      // Keep that layer out of the gaps of a loaded, timed subtitle track.
+      hideOverlay(overlay, Boolean(settings && settings.keepNativeHidden));
       // An empty gap in the subtitles shouldn't close a panel the user is
       // reading, for the same reason a cue change doesn't.
       return;
@@ -340,6 +399,7 @@
 
     const signature = DS.words.cueSignature(enCue);
     const cueChanged = signature !== overlay.__dualsubSignature;
+    const trChanged = trText !== overlay.__dualsubTurkishText;
     const wasHidden = overlay.classList.contains(HIDDEN_CLASS);
 
     overlay.__dualsubOnWordClick = onWordClick || null;
@@ -363,7 +423,7 @@
       markStarredWords(overlay.__dualsubWords, settings.starredKeys);
     }
 
-    if (trText !== overlay.__dualsubTurkishText) {
+    if (trChanged) {
       renderTurkish(overlay.__dualsubTurkishLine, trText);
       overlay.__dualsubTurkishText = trText;
     }
@@ -381,15 +441,41 @@
     }
 
     overlay.__dualsubTurkishLine.classList.toggle('is-blurred', Boolean(settings && settings.blurTurkish));
+    applyAppearance(overlay, settings);
 
     overlay.classList.remove(HIDDEN_CLASS);
 
-    if (!positionOverlay(overlay, video, cueChanged || wasHidden, settings)) {
+    if (!positionOverlay(overlay, video, cueChanged || trChanged || wasHidden, settings)) {
       hideOverlay(overlay);
       return;
     }
 
     setNativeCaptionsHidden(true);
+  }
+
+  // Brief on-screen indicator when the user adjusts audio sync via [ / ] / \.
+  function showSyncBadge(overlay, offsetSeconds) {
+    if (!overlay) {
+      return;
+    }
+    let badge = overlay.__dualsubSyncBadge;
+    if (!badge) {
+      badge = document.createElement('div');
+      badge.className = 'dualsub-sync-badge ' + HIDDEN_CLASS;
+      overlay.insertBefore(badge, overlay.firstChild);
+      overlay.__dualsubSyncBadge = badge;
+    }
+    const rounded = Math.round((Number(offsetSeconds) || 0) * 100) / 100;
+    const sign = rounded > 0 ? '+' : '';
+    badge.textContent = 'Senkron: ' + sign + rounded.toFixed(2) + 's';
+    badge.classList.remove(HIDDEN_CLASS);
+    if (overlay.__dualsubSyncTimer) {
+      global.clearTimeout(overlay.__dualsubSyncTimer);
+    }
+    overlay.__dualsubSyncTimer = global.setTimeout(() => {
+      overlay.__dualsubSyncTimer = 0;
+      badge.classList.add(HIDDEN_CLASS);
+    }, 1500);
   }
 
   DS.overlay = {
@@ -400,6 +486,7 @@
     positionOverlay: positionOverlay,
     resolveOverlayHost: resolveOverlayHost,
     getVisibleVideoRect: getVisibleVideoRect,
-    attachPanelToOverlay: attachPanelToOverlay
+    attachPanelToOverlay: attachPanelToOverlay,
+    showSyncBadge: showSyncBadge
   };
 })(typeof self !== 'undefined' ? self : this);

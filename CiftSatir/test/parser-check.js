@@ -269,6 +269,31 @@ check('srv3 cues are read', xmlCues.length, 2);
 check('srv3 entities are decoded', xmlCues[0].text, 'Where were you & last night?');
 check('srv3 start is parsed', xmlCues[0].start, 1.5);
 
+// The next phrase starts in the same rolling window after a long pause.
+// Its first word must never be grouped into the previous phrase.
+const pausedSpeech = {
+  json3: JSON.stringify({ events: [{ tStartMs: 1000, dDurationMs: 5000, segs: [
+    { utf8: 'Hello' }, { utf8: ' there', tOffsetMs: 300 },
+    { utf8: 'Welcome', tOffsetMs: 2400 }, { utf8: ' back', tOffsetMs: 2700 }
+  ] }] }),
+  srv3: '<timedtext><p t="1000" d="5000"><s>Hello</s><s t="300"> there</s>' +
+    '<s t="2400">Welcome</s><s t="2700"> back</s></p></timedtext>',
+  vtt: 'WEBVTT\n\n00:00:01.000 --> 00:00:06.000\nHello<00:00:01.300><c> there</c>' +
+    '<00:00:03.400><c>Welcome</c><00:00:03.700><c> back</c>\n'
+};
+for (const [format, body] of Object.entries(pausedSpeech)) {
+  const phrases = DS.parsers.parse(body, '');
+  check(format + ' keeps the pause and exact second phrase start',
+    phrases.map((c) => [Math.round(c.start * 1000), Math.round(c.end * 1000), c.text]),
+    [[1000, 1600, 'Hello there'], [3400, 4000, 'Welcome back']]);
+}
+
+const live = new DS.CueStore();
+live.shift('en', 0.5);
+live.set('en', [{ start: 1, end: 3, text: 'First line' }], { source: 'youtube-dom', confidence: 'live' });
+live.set('en', [{ start: 3, end: 5, text: 'Next line' }], { source: 'youtube-dom', confidence: 'live' });
+check('YouTube live updates keep the manual sync adjustment exactly once', live.get('en')[0].start, 3.5);
+
 console.log('');
 if (failures) {
   console.log(failures + ' check(s) failed.');

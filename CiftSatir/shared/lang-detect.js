@@ -93,7 +93,7 @@
       'ama', 'ancak', 'gibi', 'kadar', 'sonra', 'önce', 'şey', 'yok', 'var',
       'beni', 'seni', 'onu', 'bana', 'sana', 'ona', 'değil', 'evet', 'hayır',
       'tamam', 'peki', 'nasıl', 'neden', 'nerede', 'kim', 'biz', 'siz', 'onlar',
-      'her', 'hiç', 'şimdi', 'burada', 'orada', 'mi', 'mı', 'mu', 'mü',
+      'her', 'hiç', 'şimdi', 'dün', 'gece', 'burada', 'orada', 'mi', 'mı', 'mu', 'mü',
       'olur', 'olacak', 'geldi', 'gitti', 'yapmak', 'istemek', 'bilmiyorum',
       'teşekkür', 'lütfen', 'üzgünüm', 'işte', 'belki', 'nasılsın', 'güzel',
       'iyi', 'kötü', 'büyük', 'küçük', 'yeni', 'eski', 'çocuk', 'adam', 'kadın',

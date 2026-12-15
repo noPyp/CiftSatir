@@ -62,6 +62,11 @@ importScripts(
       turkishOn: true,
       englishOn: true,
       blurTurkish: false,
+      enColor: '#f8fbff',
+      trColor: '#dff7e6',
+      hoverColor: '#38bdf8',
+      bgOpacity: 58,
+      textShadow: 'soft',
       hideNativeSubtitles: true,
       fontSize: 100,
       position: 'bottom',
@@ -220,59 +225,91 @@ importScripts(
 
     // Line translation for videos that only ship an English track. Stored in
     // its own `cues` store so watching several movies never evicts cached word
-    // example sentences, and translated concurrently rather than one by one.
+    // example sentences. Uncached lines are translated in a single batched
+    // Google request first (fast lookahead, avoids 429 rate-limits) with
+    // per-line Google/MyMemory fallback for any unmatched entry.
     'translate-cues': async (message) => {
       const texts = (Array.isArray(message.texts) ? message.texts : [])
         .map((text) => String(text || '').trim())
         .filter(Boolean)
-        .slice(0, 6);
+        .slice(0, 16);
 
       const cueStore = STORES.cues || STORES.sentences;
+      const results = new Array(texts.length);
+      const uncached = [];
 
-      const translateOne = async (text) => {
+      await Promise.all(texts.map(async (text, index) => {
         const cacheKey = 'cue:' + text.toLowerCase();
-        let tr = null;
-
+        let tr = '';
         try {
           const cached = await DS.cache.get(cueStore, cacheKey);
-          if (typeof cached === 'string') {
-            tr = cached;
+          if (typeof cached === 'string' && cached.trim()) {
+            tr = cached.trim();
           }
         } catch (error) {
           // A cache miss is not an error.
         }
-
-        if (!tr) {
-          tr = await DS.providers.util.guarded(
-            'google',
-            () => DS.providers.google.translate(text, 'en', 'tr')
-          );
+        if (tr) {
+          results[index] = { text: text, tr: tr };
+        } else {
+          uncached.push({ index: index, text: text, cacheKey: cacheKey });
         }
+      }));
+
+      // Fast path: translate all uncached cues in one batched Google request.
+      if (uncached.length > 1 && DS.providers.google && typeof DS.providers.google.translateBatch === 'function') {
+        const batched = await DS.providers.util.guarded(
+          'google',
+          () => DS.providers.google.translateBatch(uncached.map((item) => item.text), 'en', 'tr')
+        );
+        if (Array.isArray(batched) && batched.length === uncached.length) {
+          for (let i = 0; i < uncached.length; i += 1) {
+            const tr = String(batched[i] || '').trim();
+            if (tr) {
+              const item = uncached[i];
+              results[item.index] = { text: item.text, tr: tr };
+              DS.cache.put(cueStore, item.cacheKey, tr, { updatedAt: Date.now() }).catch(() => {});
+            }
+          }
+        }
+      }
+
+      // Fallback for single cues or any line the batch split did not fill.
+      const remaining = uncached.filter((item) => !results[item.index]);
+      const translateSingle = async (item) => {
+        let tr = await DS.providers.util.guarded(
+          'google',
+          () => DS.providers.google.translate(item.text, 'en', 'tr')
+        );
 
         if (!tr) {
           tr = await DS.providers.util.guarded(
             'mymemory',
-            () => DS.providers.mymemory.translate(text, 'en', 'tr')
+            () => DS.providers.mymemory.translate(item.text, 'en', 'tr')
           );
         }
 
         if (tr) {
           try {
-            await DS.cache.put(cueStore, cacheKey, tr, { updatedAt: Date.now() });
+            await DS.cache.put(cueStore, item.cacheKey, tr, { updatedAt: Date.now() });
           } catch (error) {
             // Caching is an optimisation, not a requirement.
           }
         }
 
-        return { text: text, tr: tr || '' };
+        results[item.index] = { text: item.text, tr: tr || '' };
       };
 
-      const translations = await Promise.all(texts.map(translateOne));
+      // Bounded concurrency of 3 for individual fallbacks to avoid 429 bursts.
+      for (let i = 0; i < remaining.length; i += 3) {
+        await Promise.all(remaining.slice(i, i + 3).map(translateSingle));
+      }
+
       if (STORES.cues) {
         DS.cache.evictIfNeeded(STORES.cues, CUES_LIMIT).catch(() => {});
       }
 
-      return { translations: translations };
+      return { translations: results };
     },
 
     'library-count': async () => ({ count: await DS.library.count() }),

@@ -13,6 +13,7 @@ document.addEventListener('DOMContentLoaded', () => {
   if (!DS || !DS.constants || !DS.messaging) {
     const message = $('pageMessage');
     if (message) {
+      document.querySelector('.head').after(message);
       message.textContent = 'Eklenti betikleri yüklenemedi. Eklentiyi opera://extensions sayfasından yenileyin.';
       message.classList.add('is-error');
     }
@@ -34,13 +35,14 @@ document.addEventListener('DOMContentLoaded', () => {
   const sizeRange = $('sizeRange');
   const sizeValue = $('sizeValue');
   const positionGroup = $('positionGroup');
+  const enColorInput = $('enColorInput');
+  const trColorInput = $('trColorInput');
+  const hoverColorInput = $('hoverColorInput');
+  const bgOpacityRange = $('bgOpacityRange');
+  const bgOpacityValue = $('bgOpacityValue');
+  const shadowGroup = $('shadowGroup');
+  const resetStyleButton = $('resetStyleButton');
   const subtitleHint = $('subtitleHint');
-  const libCount = $('libCount');
-  const libraryHint = $('libraryHint');
-  const openSiteButton = $('openSite');
-  const openLibraryButton = $('openLibrary');
-  const exportAnkiButton = $('exportAnki');
-  const exportJsonButton = $('exportJson');
   const helpToggle = $('helpToggle');
   const helpBody = $('helpBody');
   const diagnoseButton = $('diagnoseButton');
@@ -62,6 +64,11 @@ document.addEventListener('DOMContentLoaded', () => {
     englishOn: true,
     turkishOn: true,
     blurTurkish: false,
+    enColor: '#f8fbff',
+    trColor: '#dff7e6',
+    hoverColor: '#38bdf8',
+    bgOpacity: 58,
+    textShadow: 'soft',
     fontSize: 100,
     position: 'bottom',
     siteUrl: 'http://127.0.0.1:5173/',
@@ -429,6 +436,11 @@ document.addEventListener('DOMContentLoaded', () => {
       englishOn: Boolean(state.settings.englishOn),
       turkishOn: Boolean(state.settings.turkishOn),
       blurTurkish: Boolean(state.settings.blurTurkish),
+      enColor: state.settings.enColor || DEFAULTS.enColor,
+      trColor: state.settings.trColor || DEFAULTS.trColor,
+      hoverColor: state.settings.hoverColor || DEFAULTS.hoverColor,
+      bgOpacity: Number.isFinite(Number(state.settings.bgOpacity)) ? Number(state.settings.bgOpacity) : DEFAULTS.bgOpacity,
+      textShadow: state.settings.textShadow || DEFAULTS.textShadow,
       fontSize: Number(state.settings.fontSize) || 100,
       position: state.settings.position || 'bottom',
       siteUrl: normalizedSiteUrl(state.settings.siteUrl) || DEFAULTS.siteUrl,
@@ -480,7 +492,7 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
 
-    for (const key of ['enabled', 'englishOn', 'turkishOn', 'blurTurkish', 'fontSize', 'position']) {
+    for (const key of ['enabled', 'englishOn', 'turkishOn', 'blurTurkish', 'enColor', 'trColor', 'hoverColor', 'bgOpacity', 'textShadow', 'fontSize', 'position']) {
       if (loaded[key] !== undefined) {
         state.settings[key] = loaded[key];
       }
@@ -536,6 +548,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const page = state.page;
 
+    if (page.stage === 'shorts') {
+      supportBadge.textContent = 'Shorts’ta kapalı';
+      supportBadge.classList.add('is-off');
+      return;
+    }
+
     if (!page.enabled) {
       supportBadge.textContent = 'Eklenti kapalı';
       supportBadge.classList.add('is-off');
@@ -585,7 +603,9 @@ document.addEventListener('DOMContentLoaded', () => {
     } else {
       const page = state.page;
 
-      if (!page.enabled) {
+      if (page.stage === 'shorts') {
+        text = 'ÇiftSatır, YouTube Shorts videolarında çalışmaz.';
+      } else if (!page.enabled) {
         text = 'Altyazı kapalı. Açmak için yukarıdaki ana anahtarı kullanın.';
       } else if (page.hasVideo) {
         const bits = [];
@@ -702,6 +722,37 @@ document.addEventListener('DOMContentLoaded', () => {
       button.disabled = disabled;
     }
 
+    if (enColorInput) {
+      enColorInput.value = state.settings.enColor || DEFAULTS.enColor;
+      enColorInput.disabled = disabled;
+    }
+    if (trColorInput) {
+      trColorInput.value = state.settings.trColor || DEFAULTS.trColor;
+      trColorInput.disabled = disabled;
+    }
+    if (hoverColorInput) {
+      hoverColorInput.value = state.settings.hoverColor || DEFAULTS.hoverColor;
+      hoverColorInput.disabled = disabled;
+    }
+    if (bgOpacityRange && bgOpacityValue) {
+      const opacity = Number.isFinite(Number(state.settings.bgOpacity))
+        ? Math.min(100, Math.max(0, Number(state.settings.bgOpacity)))
+        : DEFAULTS.bgOpacity;
+      bgOpacityRange.value = String(opacity);
+      bgOpacityValue.textContent = opacity === 0 ? 'Kapalı (0%)' : opacity + '%';
+      bgOpacityRange.disabled = disabled;
+    }
+    if (shadowGroup) {
+      const currentShadow = state.settings.textShadow || DEFAULTS.textShadow;
+      for (const button of shadowGroup.querySelectorAll('[data-shadow]')) {
+        button.setAttribute('aria-pressed', String(button.dataset.shadow === currentShadow));
+        button.disabled = disabled;
+      }
+    }
+    if (resetStyleButton) {
+      resetStyleButton.disabled = disabled;
+    }
+
     subtitleCard.classList.toggle('is-dim', !enabled);
     subtitleCard.classList.toggle('is-hidden', blocked);
 
@@ -757,6 +808,7 @@ document.addEventListener('DOMContentLoaded', () => {
     renderMessage();
     renderDiagnostics();
     renderSettings();
+    renderPreview();
   }
 
   /* ---------- page state ---------- */
@@ -915,39 +967,6 @@ document.addEventListener('DOMContentLoaded', () => {
         scheduleVerify();
       }
     });
-  }
-
-  /* ---------- library ---------- */
-
-  async function refreshLibrary() {
-    const result = await DS.messaging.send({ type: 'library-count' }, 8000);
-    const count = result && Number.isFinite(Number(result.count)) ? Number(result.count) : null;
-
-    if (count === null) {
-      libCount.textContent = '—';
-      libCount.classList.add('is-empty');
-      libraryHint.textContent = 'Kelime sayısı alınamadı: arka plan servisi yanıt vermedi. Eklentiyi opera://extensions sayfasından yenileyin.';
-      libraryHint.classList.remove('is-hidden');
-      return;
-    }
-
-    libCount.textContent = count + ' kelime';
-    libCount.classList.toggle('is-empty', count === 0);
-    // The default hint already explains the empty state; keep it only when the
-    // library really is empty.
-    if (count === 0) {
-      libraryHint.textContent = 'Kütüphanen henüz boş. Altyazıda bir kelimeye tıkla, paneldeki ☆ ile kaydet; kelimeler burada birikir.';
-      libraryHint.classList.remove('is-hidden');
-    } else {
-      libraryHint.classList.add('is-hidden');
-    }
-  }
-
-  function noLibraryHint() {
-    libCount.textContent = '—';
-    libCount.classList.add('is-empty');
-    libraryHint.textContent = 'Kelime sayısı alınamadı: arka plan servisi yanıt vermedi.';
-    libraryHint.classList.remove('is-hidden');
   }
 
   /* ---------- open the learning site ---------- */
@@ -1173,94 +1192,136 @@ document.addEventListener('DOMContentLoaded', () => {
     applyPatch({ position: button.dataset.position });
   });
 
-  openSiteButton.addEventListener('click', () => openLearningSite(''));
-  openLibraryButton.addEventListener('click', () => openLearningSite('library'));
-
-  function sanitizeTsvCell(text) {
-    return String(text || '').replace(/[\t\r\n]+/g, ' ').trim();
-  }
-
-  function buildAnkiTsv(entries) {
-    const lines = ['#separator:tab', '#html:false', '#columns:Front\tBack\tTags'];
-    for (const entry of entries) {
-      if (!entry || !entry.word) {
-        continue;
-      }
-      const word = entry.display || entry.word;
-      const ipa = entry.ipa ? ' ' + entry.ipa : '';
-      const ctx = entry.source && entry.source.sentence ? ' — "' + entry.source.sentence + '"' : '';
-      const front = sanitizeTsvCell(word + ipa + ctx);
-
-      const meanings = Array.isArray(entry.meanings) ? entry.meanings.join(', ') : '';
-      const pos = entry.partOfSpeech ? '[' + entry.partOfSpeech + '] ' : '';
-      const firstEx = Array.isArray(entry.examples) && entry.examples[0]
-        ? ' | Örn: ' + entry.examples[0].en + (entry.examples[0].tr ? ' (' + entry.examples[0].tr + ')' : '')
-        : '';
-      const back = sanitizeTsvCell(pos + meanings + firstEx);
-
-      lines.push(front + '\t' + back + '\tciftsatir');
-    }
-    return lines.join('\n') + '\n';
-  }
-
-  function triggerDownload(filename, content, mimeType) {
-    const blob = new Blob([content], { type: mimeType });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = filename;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  }
-
-  async function loadLibraryEntries() {
-    try {
-      const stored = await withTimeout(chrome.storage.local.get('dualsub:library:v1'), 1200, null);
-      const list = stored && stored['dualsub:library:v1'];
-      if (Array.isArray(list)) {
-        return list;
-      }
-    } catch (error) {
-      // Fall back to service worker.
-    }
-    const viaWorker = await withTimeout(DS.messaging.send({ type: 'list-starred' }, 3000), 3200, null);
-    return Array.isArray(viaWorker) ? viaWorker : [];
-  }
-
-  async function exportLibrary(format) {
-    const entries = await loadLibraryEntries();
-    if (!entries.length) {
-      toast('Dışa aktarılacak kayıtlı kelime yok.', true);
+  function sendLivePatch(patch) {
+    if (englishToggle.disabled) {
       return;
     }
-    const stamp = new Date().toISOString().slice(0, 10);
-    if (format === 'anki') {
-      triggerDownload('ciftsatir-anki-' + stamp + '.tsv', buildAnkiTsv(entries), 'text/tab-separated-values;charset=utf-8');
-      toast(entries.length + ' kelime Anki (.tsv) olarak indirildi.');
-      return;
-    }
-    triggerDownload('ciftsatir-kutuphane-' + stamp + '.json', JSON.stringify(entries, null, 2), 'application/json;charset=utf-8');
-    toast(entries.length + ' kelime JSON olarak yedeklendi.');
+    clearTimeout(liveTimer);
+    liveTimer = setTimeout(() => {
+      if (state.supported && !state.blocked && state.tabId !== null) {
+        sendToTab({ type: 'apply-settings', patch: patch });
+      }
+    }, 60);
   }
 
-  if (exportAnkiButton) {
-    exportAnkiButton.addEventListener('click', () => {
-      exportLibrary('anki').catch((error) => toast('Dışa aktarma başarısız: ' + errorText(error), true));
+  if (enColorInput) {
+    enColorInput.addEventListener('input', () => {
+      state.settings.enColor = enColorInput.value;
+      sendLivePatch({ enColor: enColorInput.value });
+    });
+    enColorInput.addEventListener('change', () => {
+      applyPatch({ enColor: enColorInput.value });
     });
   }
 
-  if (exportJsonButton) {
-    exportJsonButton.addEventListener('click', () => {
-      exportLibrary('json').catch((error) => toast('Dışa aktarma başarısız: ' + errorText(error), true));
+  if (trColorInput) {
+    trColorInput.addEventListener('input', () => {
+      state.settings.trColor = trColorInput.value;
+      sendLivePatch({ trColor: trColorInput.value });
+    });
+    trColorInput.addEventListener('change', () => {
+      applyPatch({ trColor: trColorInput.value });
     });
   }
 
-  helpToggle.addEventListener('click', () => {
-    const open = helpToggle.getAttribute('aria-expanded') === 'true';
-    helpToggle.setAttribute('aria-expanded', String(!open));
-    helpBody.classList.toggle('is-hidden', open);
+  if (hoverColorInput) {
+    hoverColorInput.addEventListener('input', () => {
+      state.settings.hoverColor = hoverColorInput.value;
+      sendLivePatch({ hoverColor: hoverColorInput.value });
+    });
+    hoverColorInput.addEventListener('change', () => {
+      applyPatch({ hoverColor: hoverColorInput.value });
+    });
+  }
+
+  if (bgOpacityRange && bgOpacityValue) {
+    bgOpacityRange.addEventListener('input', () => {
+      const opacity = Math.min(100, Math.max(0, Number(bgOpacityRange.value) || 0));
+      state.settings.bgOpacity = opacity;
+      bgOpacityValue.textContent = opacity === 0 ? 'Kapalı (0%)' : opacity + '%';
+      sendLivePatch({ bgOpacity: opacity });
+    });
+    bgOpacityRange.addEventListener('change', async () => {
+      await persistNow();
+      scheduleVerify();
+    });
+  }
+
+  if (shadowGroup) {
+    shadowGroup.addEventListener('click', (event) => {
+      const button = event.target.closest('[data-shadow]');
+      if (!button || button.disabled) {
+        return;
+      }
+      applyPatch({ textShadow: button.dataset.shadow });
+    });
+  }
+
+  if (resetStyleButton) {
+    resetStyleButton.addEventListener('click', () => {
+      applyPatch({
+        enColor: DEFAULTS.enColor,
+        trColor: DEFAULTS.trColor,
+        hoverColor: DEFAULTS.hoverColor,
+        bgOpacity: DEFAULTS.bgOpacity,
+        textShadow: DEFAULTS.textShadow,
+        fontSize: DEFAULTS.fontSize,
+        position: DEFAULTS.position
+      });
+      toast('Altyazı görünümü varsayılana sıfırlandı.');
+    });
+  }
+
+  // The sample is local to the popup. It follows the form controls without
+  // requesting a video, translation or a connection to the active tab.
+  const preview = $('preview');
+  const sampleEn = $('sampleEn');
+  const sampleTr = $('sampleTr');
+
+  function renderPreview() {
+    const style = document.documentElement.style;
+    style.setProperty('--en', enColorInput.value);
+    style.setProperty('--tr', trColorInput.value);
+    style.setProperty('--hover', hoverColorInput.value);
+    style.setProperty('--opacity', bgOpacityRange.value / 100);
+    style.setProperty('--size', sizeRange.value / 100);
+    for (const range of [sizeRange, bgOpacityRange]) {
+      const progress = (range.value - range.min) / (range.max - range.min);
+      range.style.setProperty('--progress', progress * 100 + '%');
+    }
+    preview.dataset.position = state.settings.position;
+    preview.dataset.shadow = state.settings.textShadow;
+    sampleEn.hidden = !englishToggle.checked;
+    sampleTr.hidden = !turkishToggle.checked;
+    sampleTr.classList.toggle('blurred', blurToggle.checked);
+  }
+
+  for (const input of [sizeRange, enColorInput, trColorInput, hoverColorInput, bgOpacityRange]) {
+    input.addEventListener('input', renderPreview);
+  }
+
+  const home = $('home');
+  const views = [$('styleDetails'), helpBody, $('advanced')];
+  function showPanel(panel, focus) {
+    home.hidden = Boolean(panel);
+    preview.hidden = !!panel && panel !== views[0];
+    for (const view of views) view.hidden = view !== panel;
+    window.scrollTo(0, 0);
+    focus.focus({ preventScroll: true });
+  }
+
+  for (const button of [$('styleButton'), helpToggle, $('advancedToggle')]) {
+    const panel = $(button.getAttribute('aria-controls'));
+    const back = panel.querySelector('.back');
+    button.addEventListener('click', () => showPanel(panel, back));
+    back.addEventListener('click', () => showPanel(null, button));
+  }
+
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || !home.hidden) return;
+    event.preventDefault();
+    const panel = views.find((view) => !view.hidden);
+    panel.querySelector('.back').click();
   });
 
   diagnoseButton.addEventListener('click', runDiagnose);
@@ -1371,7 +1432,7 @@ document.addEventListener('DOMContentLoaded', () => {
       }
 
       const next = change.newValue;
-      for (const key of ['enabled', 'englishOn', 'turkishOn', 'blurTurkish', 'fontSize', 'position']) {
+      for (const key of ['enabled', 'englishOn', 'turkishOn', 'blurTurkish', 'enColor', 'trColor', 'hoverColor', 'bgOpacity', 'textShadow', 'fontSize', 'position']) {
         if (Object.prototype.hasOwnProperty.call(next, key)) {
           state.settings[key] = next[key];
         }
@@ -1399,13 +1460,11 @@ document.addEventListener('DOMContentLoaded', () => {
       applyLoadedSettings(loaded);
       renderKey(Boolean(loaded.hasClaudeKey));
     } else {
-      noLibraryHint();
       renderKey(false);
     }
 
     renderAll();
     await refreshPage();
-    await refreshLibrary();
     await checkServiceWorker();
   })();
 });

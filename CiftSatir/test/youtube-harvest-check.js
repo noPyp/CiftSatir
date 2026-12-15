@@ -70,7 +70,7 @@ const PAGE_HTML = '<!DOCTYPE html><html><head><meta charset="utf-8"></head><body
           playerCaptionsTracklistRenderer: {
             captionTracks: [
               { languageCode: 'tr', baseUrl: trUrl, name: { simpleText: 'Türkçe' } },
-              { languageCode: 'en', baseUrl: enUrl, kind: 'asr', name: { simpleText: 'English (auto)' } }
+              { languageCode: 'en', baseUrl: enUrl, name: { simpleText: 'English' } }
             ]
           }
         }
@@ -79,6 +79,11 @@ const PAGE_HTML = '<!DOCTYPE html><html><head><meta charset="utf-8"></head><body
       window.fetch = (input) => {
         const url = String(input && input.url ? input.url : input);
         window.__fetched.push(url);
+        if (url.includes('delayed')) {
+          return new Promise((resolve) => {
+            window.finishOldRequest = () => resolve(new Response(vtt, { headers: { 'Content-Type': 'text/vtt' } }));
+          });
+        }
         return Promise.resolve({
           ok: true,
           headers: { get: () => 'text/vtt' },
@@ -129,11 +134,50 @@ const PAGE_HTML = '<!DOCTYPE html><html><head><meta charset="utf-8"></head><body
     check('verilen gövde JSON/meta veri değil',
       publishedEn.length > 0 && !/metadataType|DISCONTINUITY/.test(String(publishedEn[0].body)));
 
-    /* ---- auto-generated track: VTT empty, json3 fallback ---- */
+    await page.evaluate(() => {
+      window.__published.length = 0;
+      window.__fetched.length = 0;
+      fetch('/api/timedtext?v=TESTVIDEO123&lang=en&delayed=1');
+      history.pushState({}, '', '/watch?v=NEXTVIDEO');
+      window.finishOldRequest();
+      window.dispatchEvent(new Event('yt-navigate-finish'));
+      window.postMessage({ source: 'dualsub-capture-replay' }, '*');
+    });
+    await page.waitForTimeout(600);
+    check('önceki videonun parça listesi yeniden indirilmedi',
+      await page.evaluate(() => window.__fetched.length === 1));
+    check('geç gelen yanıt ve eski kayıt yeni videoya aktarılmadı',
+      await page.evaluate(() => window.__published.length === 0));
+
+    await page.evaluate(() => {
+      history.pushState({}, '', '/shorts/TESTVIDEO123?v=TESTVIDEO123');
+      window.dispatchEvent(new Event('yt-navigate-finish'));
+      window.__fetched.length = 0;
+      fetch('/api/timedtext?v=TESTVIDEO123&lang=en&tlang=tr');
+      window.postMessage({ source: 'dualsub-capture-replay' }, '*');
+    });
+    await page.waitForTimeout(600);
+    check('Shorts üzerinde eklenti altyazı istemedi veya yayınlamadı',
+      await page.evaluate(() => window.__fetched.length === 1 && window.__published.length === 0));
+
+    await page.evaluate(() => {
+      history.back();
+    });
+    await page.waitForURL('**/watch?v=NEXTVIDEO');
+    await page.evaluate(() => {
+      history.back();
+    });
+    await page.waitForURL('**/watch?v=TESTVIDEO123');
+    await page.evaluate(() => window.dispatchEvent(new Event('yt-navigate-finish')));
+    await page.waitForTimeout(600);
+    check('geri dönülen videonun altyazısı tekrar alınabildi',
+      await page.evaluate(() => window.__published.length === 1));
+
+    /* ---- auto-generated track: prefer json3 word timing ---- */
 
     // Real bug behind "YouTube'da sadece Türkçe görünüyor": for `kind=asr`
     // tracks the timedtext endpoint can answer the VTT request with an empty
-    // body. Only the json3 fallback makes the English line appear there.
+    // body. Requesting json3 first also preserves per-word offsets.
     const JSON3 = JSON.stringify({
       events: [
         { tStartMs: 500, dDurationMs: 400, segs: [{ utf8: 'Where' }] },
@@ -196,8 +240,8 @@ const PAGE_HTML = '<!DOCTYPE html><html><head><meta charset="utf-8"></head><body
       published: window.__published.slice()
     }));
 
-    check('boş VTT yanıtında json3 yedeği istendi',
-      asrResult.fetched.some((url) => /[?&]fmt=json3(?:&|$)/.test(url)),
+    check('otomatik altyazıda önce json3 istendi',
+      asrResult.fetched.length === 1 && /[?&]fmt=json3(?:&|$)/.test(asrResult.fetched[0]),
       JSON.stringify(asrResult.fetched));
     const publishedJson = asrResult.published.find((item) =>
       /[?&]fmt=json3(?:&|$)/.test(String(item.url || '')));
@@ -206,6 +250,21 @@ const PAGE_HTML = '<!DOCTYPE html><html><head><meta charset="utf-8"></head><body
     check('json3 gövdesi gerçek zamanlı kelime verisi taşıyor',
       Boolean(publishedJson) && /"tStartMs"/.test(String(publishedJson.body)) &&
         /Where/.test(String(publishedJson.body)));
+
+    await page.bringToFront();
+    await page.evaluate(() => {
+      history.pushState({}, '', '/watch?v=FALLBACK');
+      const track = window.ytInitialPlayerResponse.captions.playerCaptionsTracklistRenderer.captionTracks[1];
+      track.kind = 'asr';
+      track.baseUrl = '/api/timedtext?v=FALLBACK&lang=en&kind=asr';
+      window.__fetched.length = 0;
+      window.__published.length = 0;
+      window.dispatchEvent(new Event('yt-navigate-finish'));
+    });
+    await page.waitForTimeout(600);
+    check('json3 kullanılamadığında VTT altyazısı gösterime gönderildi', await page.evaluate(() =>
+      window.__fetched.length === 2 && window.__fetched[0].includes('fmt=json3') &&
+      window.__published.length === 1 && window.__published[0].url.includes('fmt=vtt')));
 
     await page2.close();
     await page.close();
