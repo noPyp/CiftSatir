@@ -275,6 +275,8 @@
       panel.posEl.textContent = '';
       panel.sourceEl.textContent = '';
       setStarred(false);
+      state.owner=undefined;
+      panel.starBtn.disabled=!!handlers.isStarred;
 
       if (source && source.sentence) {
         panel.contextEl.classList.remove('is-hidden');
@@ -353,8 +355,10 @@
       if (handlers.isStarred) {
         Promise.resolve(handlers.isStarred(word))
           .then((isStarred) => {
-            if (state.word === word) {
-              setStarred(isStarred);
+            if (state.lookupToken === lookupToken) {
+              state.owner=isStarred?.owner ?? null;
+              panel.starBtn.disabled=false;
+              setStarred(isStarred?.starred ?? isStarred);
             }
           })
           .catch(() => {});
@@ -419,20 +423,23 @@
       }
 
       const next = !state.starred;
+      const starToken = state.lookupToken;
       setStarred(next);
 
       if (handlers.setStarred) {
-        Promise.resolve(handlers.setStarred(word, next, state.source, state.sentences))
+        panel.starBtn.disabled=true;
+        Promise.resolve(handlers.setStarred(word, next, state.source, state.sentences, state.owner))
           .then((result) => {
-            if (result === false && state.word === word) {
+            if (!result && state.lookupToken === starToken) {
+              panel.sourceEl.textContent = DS.messaging.getLastError() || "Kelime kaydedilemedi.";
               setStarred(!next);
             }
           })
           .catch(() => {
-            if (state.word === word) {
+            if (state.lookupToken === starToken) {
               setStarred(!next);
             }
-          });
+          }).finally(()=>{ if(state.lookupToken === starToken) panel.starBtn.disabled=false; });
       }
     });
 

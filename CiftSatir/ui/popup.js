@@ -47,10 +47,6 @@ document.addEventListener('DOMContentLoaded', () => {
   const helpBody = $('helpBody');
   const diagnoseButton = $('diagnoseButton');
   const diagnoseOut = $('diagnoseOut');
-  const siteUrlInput = $('siteUrlInput');
-  const saveSiteUrlButton = $('saveSiteUrl');
-  const siteFileInput = $('siteFileInput');
-  const saveSiteFileButton = $('saveSiteFile');
   const apiKeyInput = $('apiKeyInput');
   const saveKeyButton = $('saveKeyButton');
   const clearKeyButton = $('clearKeyButton');
@@ -64,17 +60,13 @@ document.addEventListener('DOMContentLoaded', () => {
     englishOn: true,
     turkishOn: true,
     blurTurkish: false,
-    enColor: '#f8fbff',
-    trColor: '#dff7e6',
-    hoverColor: '#38bdf8',
+    enColor: '#faf9f5',
+    trColor: '#fff0b8',
+    hoverColor: '#ffd23f',
     bgOpacity: 58,
     textShadow: 'soft',
     fontSize: 100,
     position: 'bottom',
-    siteUrl: 'http://127.0.0.1:5173/',
-    // Used when the local server is not running. The site is a single built HTML
-    // file, so it opens without any server at all.
-    siteFileUrl: 'file:///C:/Users/fatih/ceviri-projesi/Ceviri-Kitabi.html'
   };
 
   const state = {
@@ -84,7 +76,6 @@ document.addEventListener('DOMContentLoaded', () => {
     page: null,
     supported: false,
     blocked: false,
-    siteMode: '',
     // Connection is a separate fact from "the extension is off". The popup used
     // to represent both with `page === null`, which left the badge stuck on
     // "Kontrol ediliyor…" forever after a failed connection.
@@ -213,31 +204,6 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function isBlockedPage(url) {
     return /^(chrome|opera|edge|about|devtools|chrome-extension|moz-extension|view-source|chrome-untrusted):/i.test(url || '');
-  }
-
-  function normalizedSiteUrl(value) {
-    let raw = String(value || '').trim();
-    if (!raw) {
-      return DEFAULTS.siteUrl;
-    }
-    if (!/^(https?|file):\/\//i.test(raw)) {
-      raw = 'http://' + raw;
-    }
-    try {
-      return new URL(raw).href;
-    } catch (error) {
-      return '';
-    }
-  }
-
-  function siteUrlWithHash(base, hash) {
-    try {
-      const url = new URL(base || DEFAULTS.siteUrl);
-      url.hash = hash || '';
-      return url.href;
-    } catch (error) {
-      return '';
-    }
   }
 
   function sendToTabOnce(message) {
@@ -443,8 +409,6 @@ document.addEventListener('DOMContentLoaded', () => {
       textShadow: state.settings.textShadow || DEFAULTS.textShadow,
       fontSize: Number(state.settings.fontSize) || 100,
       position: state.settings.position || 'bottom',
-      siteUrl: normalizedSiteUrl(state.settings.siteUrl) || DEFAULTS.siteUrl,
-      siteFileUrl: normalizedSiteUrl(state.settings.siteFileUrl) || DEFAULTS.siteFileUrl
     };
   }
 
@@ -496,12 +460,6 @@ document.addEventListener('DOMContentLoaded', () => {
       if (loaded[key] !== undefined) {
         state.settings[key] = loaded[key];
       }
-    }
-    if (loaded.siteUrl !== undefined) {
-      state.settings.siteUrl = normalizedSiteUrl(loaded.siteUrl) || DEFAULTS.siteUrl;
-    }
-    if (loaded.siteFileUrl !== undefined) {
-      state.settings.siteFileUrl = normalizedSiteUrl(loaded.siteFileUrl) || DEFAULTS.siteFileUrl;
     }
   }
 
@@ -790,10 +748,6 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     }
 
-    siteUrlInput.value = normalizedSiteUrl(state.settings.siteUrl) || DEFAULTS.siteUrl;
-    if (siteFileInput) {
-      siteFileInput.value = normalizedSiteUrl(state.settings.siteFileUrl) || DEFAULTS.siteFileUrl;
-    }
   }
 
   function renderKey(hasKey) {
@@ -971,90 +925,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
   /* ---------- open the learning site ---------- */
 
-  // The site is a single built HTML file that also runs from disk. Requiring a
-  // local server meant that pressing the button with no server started opened a
-  // dead tab, which read as "the button does not work". So the server is probed
-  // briefly and the file is used when it is not there.
-  function probeServer(url) {
-    return new Promise((resolve) => {
-      let settled = false;
-      const done = (ok) => {
-        if (settled) {
-          return;
-        }
-        settled = true;
-        resolve(ok);
-      };
-
-      let controller = null;
-      try {
-        controller = new AbortController();
-      } catch (error) {
-        // Without AbortController the fetch still settles on its own.
-      }
-
-      const timer = setTimeout(() => {
-        if (controller) {
-          try { controller.abort(); } catch (error) { /* ignore */ }
-        }
-        done(false);
-      }, 1200);
-
-      fetch(url, { method: 'GET', cache: 'no-store', signal: controller ? controller.signal : undefined })
-        .then((response) => {
-          clearTimeout(timer);
-          done(Boolean(response && response.ok));
-        })
-        .catch(() => {
-          clearTimeout(timer);
-          done(false);
-        });
-    });
-  }
-
-  async function resolveSiteBase() {
-    const server = normalizedSiteUrl(state.settings.siteUrl) || DEFAULTS.siteUrl;
-    const file = normalizedSiteUrl(state.settings.siteFileUrl) || DEFAULTS.siteFileUrl;
-
-    if (/^https?:/i.test(server) && await probeServer(server)) {
-      state.siteMode = 'server';
-      return server;
-    }
-
-    if (file) {
-      state.siteMode = 'file';
-      return file;
-    }
-
-    state.siteMode = 'server';
-    return server;
-  }
-
-  async function openLearningSite(hash) {
-    const base = await resolveSiteBase();
-    const url = siteUrlWithHash(base, hash);
-
-    if (!url) {
-      toast('Öğrenme sitesi adresi geçersiz. Gelişmiş ayarlardan düzeltin.', true);
-      return;
-    }
-
+  async function openLearningSite() {
     try {
-      if (state.page && state.page.isSite && state.tabId !== null) {
-        await chrome.tabs.update(state.tabId, { url: url, active: true });
-      } else {
-        await chrome.tabs.create({ url: url });
-      }
-
-      if (state.siteMode === 'file') {
-        // The file always opens, but the word library only syncs with the
-        // extension when Opera is allowed to run extensions on file URLs.
-        toast('Site dosyadan açıldı. Kütüphane eşitlemesi için sunucu (npm start) veya dosya erişimi gerekir.');
-      }
-
+      await chrome.tabs.create({ url: DS.constants.SITE_ORIGIN + '/#anasayfa' });
       window.close();
     } catch (error) {
-      toast('Site açılamadı: ' + errorText(error), true);
+      toast('ÇiftSatır açılamadı. ' + errorText(error), true);
     }
   }
 
@@ -1301,7 +1177,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   const home = $('home');
-  const views = [$('styleDetails'), helpBody, $('advanced')];
+  const views = [$('styleDetails'), helpBody];
   function showPanel(panel, focus) {
     home.hidden = Boolean(panel);
     preview.hidden = !!panel && panel !== views[0];
@@ -1310,7 +1186,7 @@ document.addEventListener('DOMContentLoaded', () => {
     focus.focus({ preventScroll: true });
   }
 
-  for (const button of [$('styleButton'), helpToggle, $('advancedToggle')]) {
+  for (const button of [$('styleButton'), helpToggle]) {
     const panel = $(button.getAttribute('aria-controls'));
     const back = panel.querySelector('.back');
     button.addEventListener('click', () => showPanel(panel, back));
@@ -1348,31 +1224,24 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
-  saveSiteUrlButton.addEventListener('click', async () => {
-    const url = normalizedSiteUrl(siteUrlInput.value);
-    if (!url) {
-      toast('Geçerli bir adres girin (örn. http://127.0.0.1:5173/).', true);
-      return;
-    }
-    state.settings.siteUrl = url;
-    siteUrlInput.value = url;
-    await persistNow();
-    toast('Site adresi kaydedildi.');
-  });
-
-  if (saveSiteFileButton) {
-    saveSiteFileButton.addEventListener('click', async () => {
-      const url = normalizedSiteUrl(siteFileInput.value);
-      if (!url) {
-        toast('Geçerli bir dosya adresi girin (file:///…/Ceviri-Kitabi.html).', true);
-        return;
-      }
-      state.settings.siteFileUrl = url;
-      siteFileInput.value = url;
-      await persistNow();
-      toast('Yedek dosya adresi kaydedildi.');
-    });
+  async function showAccount() {
+    const info=await DS.messaging.send({type:'account-status'},12000);
+    const transfer=$('guestImport');
+    $('accountRow').hidden=false;
+    $('accountName').textContent=!info?'Hesap bağlantısı yok':!info.name?'Misafir · Bu tarayıcı':info.name+(info.pending?' · '+info.pending+' bekliyor':'');
+    transfer.hidden=!info?.id || !info.guestCount;
+    if (info?.pending) $('accountName').title='Bekleyen kelimeleri eşitlemek için ÇiftSatır’ı aç.';
+    transfer.onclick=async()=>{
+      if(!confirm(info.guestCount+' misafir kelimesi '+info.name+' hesabına eklensin mi?'))return;
+      transfer.disabled=true;
+      const result=await DS.messaging.send({type:'account-import',id:info.id},14000);
+      transfer.disabled=false;
+      if(result?.ok)openLearningSite();
+      else toast('Aktarım yapılamadı. Hesabını kontrol et.',true);
+    };
   }
+  showAccount().catch(()=>{});
+  $('openSite').addEventListener('click', openLearningSite);
 
   saveKeyButton.addEventListener('click', async () => {
     const key = apiKeyInput.value.trim();
@@ -1436,12 +1305,6 @@ document.addEventListener('DOMContentLoaded', () => {
         if (Object.prototype.hasOwnProperty.call(next, key)) {
           state.settings[key] = next[key];
         }
-      }
-      if (next.siteUrl && document.activeElement !== siteUrlInput) {
-        state.settings.siteUrl = next.siteUrl;
-      }
-      if (next.siteFileUrl && (!siteFileInput || document.activeElement !== siteFileInput)) {
-        state.settings.siteFileUrl = next.siteFileUrl;
       }
       renderAll();
     });

@@ -13,13 +13,21 @@ Hedef tarayıcı: **Opera GX** (Chromium tabanlı, Manifest V3).
 
 1. Opera GX'te `opera://extensions` adresini aç.
 2. Sağ üstten **Geliştirici modu**'nu aç.
-3. **Paketlenmemiş öğe yükle** → `C:\Users\fatih\CiftSatir` klasörünü seç.
+3. **Paketlenmemiş öğe yükle** ile `manifest.json` dosyasını içeren ÇiftSatır klasörünü seç.
 4. Kod değiştirdikçe eklenti kartındaki **Yenile** düğmesine bas ve sekmeyi yenile.
 
-Öğrenme sitesi ayrı bir projedir: `C:\Users\fatih\ceviri-projesi`.
-`npm start` → <http://127.0.0.1:5173/>. Popup'taki **İngilizce Öğrenme Sitesini Aç**
-düğmesi bu adresi açar; sunucu kapalıysa aynı sitenin derlenmiş tek dosyası
-(`Ceviri-Kitabi.html`) açılır. Adresler **Gelişmiş ayarlar**'dan değiştirilebilir.
+ÇiftSatır kısayolu https://ciftsatir.vercel.app/#anasayfa adresini açar.
+
+## Misafir olarak çalışma (1.6.1)
+
+Altyazıda kelimeyi yıldızladıktan sonra aynı tarayıcıda
+[Kelimelerim](https://ciftsatir.vercel.app/#yildizlar) sayfasını aç.
+**Eklentideki misafir yıldızlarını getir** düğmesine bas ve kopyalamayı onayla.
+Kelimeler, anlamları, örnek cümleler, varsa çevirileri ve kayıt tarihleri bu
+tarayıcıya kopyalanır. İzlediğin videonun adresi ve başlığı gönderilmez.
+Yeni kelimeler için işlemi tekrarlayabilirsin. Aynı kelime ikinci kez eklenmez.
+Misafir verileri kendiliğinden hesaba taşınmaz. Paylaşılan bir cihazda tarayıcı
+profiline erişen başkaları da bu listeyi görebilir.
 
 ## Ne yapar
 
@@ -68,8 +76,7 @@ node test/live-netflix-dom.js      # Netflix origin'inde DOM altyazı yolu (7 ko
 içerik betiğinin enjekte olduğunu, gerçek bir cue'nun çizildiğini, popup'ın sekmeyle
 konuşabildiğini, **eklenti kurulmadan önce açılmış sekmeye sonradan enjeksiyonu**,
 **iframe içindeki oynatıcıyı**, **oynatıcının XHR ile çektiği `.vtt`'yi**
-(uzantısız `text/vtt` adresleri dahil) ve **Öğrenme Sitesini Aç düğmesinin sunucu
-kapalıyken dosyayı açmasını** doğrular.
+(uzantısız adresler dahil) ve ÇiftSatır kısayolunu doğrular.
 
 `lifecycle-check.js` ise "bazen çalışıyor" şikâyetinin kaynağını hedefler. Her
 senaryo gerçek bir Chromium'da, gerçek eklentiyle çalışır:
@@ -105,10 +112,8 @@ Opera GX yerine Edge kullanır (aynı Chromium motoru); `playwright-core`
 Site tarafı:
 
 ```powershell
-cd C:\Users\fatih\ceviri-projesi
-node arac/derle.js                 # tek HTML derlemesi
-node tests/bridge.js               # sitenin köprü yarısı (19 kontrol)
-node tests/smoke.js                # gerçek tarayıcı, 25 test
+cd ../CiftSatir-Site
+node --test test/site.test.mjs
 ```
 
 `test/test-page.html` elle deneme içindir: `<track>` yolu, dosya sürükleme ve
@@ -302,30 +307,11 @@ Anahtar gerekmez.
 ⚠️ Bir tarayıcı eklentisinde saklanan API anahtarını, o tarayıcı profiline erişen
 herkes okuyabilir. Kişisel kullanım için kabul edilebilir; dağıtım için değil.
 
-## Ortak kütüphane (site ↔ eklenti)
+## Hesap ve kelime eşitleme
 
-İki taraf ayrı depolara sahiptir; biri diğerini doğrudan okuyamaz. Bu yüzden aynı
-sekmede `window.postMessage` ile konuşurlar:
+ÇiftSatır hesabına eklentinin kurulu olduğu tarayıcı profilinde giriş yap. Eklenti hesap adını ve bekleyen değişiklikleri gösterir. Site açıkken yıldızlar Kelimelerim bölümüne kaydedilir. Kapalıyken yapılan değişiklikler aynı hesapla site tekrar açıldığında gönderilir.
 
-- Site tarafı: `src/js/library-bridge.js`
-- Eklenti tarafı: `content/site-bridge.js`
-- Kaynak etiketleri: `ck-site` / `dualsub-ext`
-
-Kurallar:
-
-- Köprü yalnızca site selam verdiğinde konuşur; Netflix/YouTube sayfasında sessizdir.
-- Site → eklenti: `ready`, `upsert` (tek kelime veya anlık görüntü), `unstar`.
-- Eklenti → site: `hello`, `sync` (tam liste), `upsert`, `unstar`.
-- Birleştirme **union**'dır; aynı kelime ikinci kez eklenmez.
-- Silinen kelime eklenti tarafında **tombstone** olarak işaretlenir; eski bir tam
-  liste onu geri getiremez.
-- Site yalnızca eksik kelimeleri ekler, var olan kaydı ezmez.
-- Sunucu yoktur, ek izin yoktur. `file://` ile açılan derlenmiş HTML'de köprü
-  çalışır ama Opera'da eklenti için **"Dosya URL'lerine erişime izin ver"**
-  açılmalıdır.
-
-Popup'taki kelime sayısı bu ortak kütüphaneden gelir (`library-count`), sabit bir
-sayı değildir.
+Misafir kelimeleri bu tarayıcıda kalır. Eski kelimeleri aktar düğmesi onay verdiğin hesaba bir kopya ekler. Eklenti, yıldızladığın kelimeyi, anlamını ve örnek cümleyi gönderir. Video adresi ve başlığı gönderilmez.
 
 ## İzinler
 
@@ -333,14 +319,12 @@ sayı değildir.
 
 ```
 activeTab, scripting, storage
-translate.googleapis.com, api.mymemory.translated.net, text.pollinations.ai,
+ciftsatir.vercel.app, translate.googleapis.com, api.mymemory.translated.net, text.pollinations.ai,
 tatoeba.org, api.dictionaryapi.dev, *.wiktionary.org, api.anthropic.com,
-127.0.0.1, localhost
 ```
 
 `scripting` yalnızca, eklenti yüklenmeden önce açılmış bir sekmeye içerik betiğini
 sonradan enjekte etmek için kullanılır (popup bağlantı kuramazsa otomatik dener).
-`127.0.0.1` / `localhost` yalnızca yerel öğrenme sitesine erişim içindir.
 
 `<all_urls>` yalnızca content script'in hangi sayfalarda çalışacağını belirtir;
 ağ izni değildir. `tabs` izni istenmez.
@@ -371,8 +355,7 @@ ağ izni değildir. `tabs` izni istenmez.
   doğrulanamıyorsa arayüz `partial` uyarısı gösterir, gizlemez.
 - **Telaffuz:** İşletim sisteminde US/UK sesi yoksa tarayıcı aynı sesi kullanabilir;
   sesin gerçekten aksanlı olması işletim sistemine bağlıdır.
-- **Senkron:** Site ile eklenti yalnızca ikisi de açıkken anlık eşitlenir. Ayrı
-  bir bulut hesabı yoktur; Supabase/DB kullanılmıyor.
+- Kelimelerim aynı tarayıcı profilindeki eklentiden yıldızlı kelimeleri okur.
 - Eklenti yeni yüklendiyse açık sekmelerde içerik betiği yoktur; popup ilk açılışta
   onu kendisi enjekte etmeyi dener. Yine olmazsa sekmeyi bir kez yenile.
 
@@ -382,7 +365,7 @@ Tamamlanan: ayrıştırıcılar, cue modeli, çift satır overlay, kelime tıkla
 5 cümle + tekrar önleme, US/UK telaffuz, yıldızlama, ortak kütüphane + köprü,
 yeni popup, YouTube (track + DOM) ve Netflix adaptörleri, İngilizce-only video için
 otomatik TR satırı, izin daraltması, eksik içerik betiğini kendine enjekte eden
-popup, sunucu kapalıyken çalışan site bağlantısı, 9 tarayıcısız + 2 gerçek tarayıcı testi.
+popup ve yerel ÇiftSatır bağlantısı.
 
 Kararlılık turu (v1.4.0): altyazı oturumu kaynak anahtarına bağlandı (aynı `<video>`
 yeni video/track aldığında eski cue'lar ve adaptör temizleniyor), geç gelen track'ler

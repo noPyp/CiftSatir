@@ -66,9 +66,13 @@
             <span class="swatches" aria-hidden="true"><i></i><i></i><i></i></span><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>
           </button>
         </section>
+        <div id="accountRow" hidden>
+          <span id="accountName"></span>
+          <button type="button" id="guestImport" hidden>Eski kelimeleri aktar</button>
+        </div>
         <footer>
           <button id="helpToggle" aria-controls="helpBody" type="button"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.6 2.6 0 1 1 4 2.2c-.9.55-1.5 1-1.5 2.3M12 16.5h.01"/></svg> Yardım</button>
-          <button id="advancedToggle" aria-controls="advanced" type="button"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h4m4 0h10M3 12h10m4 0h4M3 18h4m4 0h10M7 4v4h4V4zM13 10v4h4v-4zM7 16v4h4v-4z"/></svg> Gelişmiş ayarlar</button>
+          <button id="openSite" type="button">ÇiftSatır ↗</button>
         </footer>
       </main>
       <section id="styleDetails" hidden>
@@ -82,11 +86,11 @@
               <div class="color-picks">
                 <label class="color-chip" title="İngilizce altyazı rengi">
                   <span>EN</span>
-                  <input id="enColorInput" type="color" value="#f8fbff" aria-label="İngilizce yazı rengi" />
+                  <input id="enColorInput" type="color" value="#faf9f5" aria-label="İngilizce yazı rengi" />
                 </label>
                 <label class="color-chip" title="Türkçe altyazı rengi">
                   <span>TR</span>
-                  <input id="trColorInput" type="color" value="#dff7e6" aria-label="Türkçe yazı rengi" />
+                  <input id="trColorInput" type="color" value="#fff0b8" aria-label="Türkçe yazı rengi" />
                 </label>
               </div>
             </div>
@@ -95,7 +99,7 @@
               <div class="color-picks">
                 <label class="color-chip" title="İngilizce kelimenin üzerine gelince çıkan vurgu rengi">
                   <span>Vurgu</span>
-                  <input id="hoverColorInput" type="color" value="#38bdf8" aria-label="Kelime üzerine gelme vurgu rengi" />
+                  <input id="hoverColorInput" type="color" value="#ffd23f" aria-label="Kelime üzerine gelme vurgu rengi" />
                 </label>
               </div>
             </div>
@@ -144,30 +148,7 @@
           <p id="diagLine" class="diag-line is-hidden"></p>
           <button id="diagnoseButton" class="btn" type="button">Bu sayfayı incele</button>
           <pre id="diagnoseOut" class="diagnose is-hidden"></pre>
-        </div>
-      </section>
-      <section id="advanced" hidden>
-        <div class="page-title">
-          <button class="back" type="button" aria-label="Geri"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5m6 6-6-6 6-6"/></svg></button>
-          <h2>Gelişmiş ayarlar</h2>
-        </div>
-        <div class="card advanced-body">
-          <label class="field-label" for="siteUrlInput">Öğrenme sitesi adresi</label>
-          <div class="inline">
-            <input id="siteUrlInput" class="input" type="url" spellcheck="false" autocomplete="off" />
-            <button id="saveSiteUrl" class="btn btn-small" type="button">Kaydet</button>
-          </div>
-          <p class="hint">
-            Yerel sunucu kapalıysa yedek dosya açılır.
-          </p>
-          <label class="field-label" for="siteFileInput">Yedek site dosyası</label>
-          <div class="inline">
-            <input id="siteFileInput" class="input" type="url" spellcheck="false" autocomplete="off" />
-            <button id="saveSiteFile" class="btn btn-small" type="button">Kaydet</button>
-          </div>
-          <p class="hint">
-            Eşitleme için tarayıcıdan dosya erişimine izin verin.
-          </p>
+          <details><summary>Servis ve önbellek</summary>
           <label class="field-label" for="apiKeyInput">
             Claude API anahtarı <span class="muted">(isteğe bağlı)</span>
           </label>
@@ -186,6 +167,7 @@
             <button id="clearCache" class="btn btn-small btn-ghost" type="button">Önbelleği temizle</button>
             <span id="swStatus" class="sw-status">Arka plan servisi kontrol ediliyor…</span>
           </div>
+          </details>
         </div>
       </section>
       <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>

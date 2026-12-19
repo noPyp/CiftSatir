@@ -1,249 +1,90 @@
 (function (global) {
   'use strict';
-
-  const DS = (global.DualSub = global.DualSub || {});
-
-  // Mirrors the shared vocabulary library into the learning site when the site
-  // is open in the same tab.
-  //
-  // The site cannot read chrome.storage and the extension cannot read the
-  // site's localStorage, so the two sides talk over window.postMessage. That
-  // needs no extra server, no extra permission, and works for the built HTML
-  // file as well as for the local dev server.
-  //
-  // Nothing is posted on ordinary pages: the bridge waits for the site to speak
-  // first (or for its greeting), so opening Netflix does not emit messages.
-
-  if (DS.siteBridgeInstalled || !DS.library) {
-    return;
-  }
+  const DS = global.DualSub;
+  if (!DS || DS.siteBridgeInstalled) return;
   DS.siteBridgeInstalled = true;
+  const origin = DS.constants.SITE_ORIGIN;
+  const allowed = global.location?.origin === origin && (!global.top || global.top === global);
+  let timer, busy=false, again=false, retries=0;
+  DS.siteBridge = {available:()=>allowed,isAllowed:()=>allowed,targetOrigin:()=>origin,sync:flush};
+  if (!allowed) return;
 
-  const SOURCE_SITE = 'ck-site';
-  const SOURCE_EXT = 'dualsub-ext';
-
-  let syncTimer = 0;
-  let siteSeen = false;
-  let allowed = false;
-  let greeted = false;
-
-  function normalizeOrigin(raw) {
-    const value = String(raw || '').trim();
-    if (!value || value === 'null') {
-      return '';
-    }
+  // Keep the session tag in the isolated content script. Only this first-party
+  // tab can issue the same-origin POST accepted by the account API.
+  const channel = new BroadcastChannel('cs-account-v1');
+  function schedule(delay=160) {
+    clearTimeout(timer);
+    timer=setTimeout(flush,delay);
+  }
+  async function message(payload) {
+    const result=await chrome.runtime.sendMessage(payload);
+    if(!result || result.error) throw Error('Oturum doğrulanamadı.');
+    return result;
+  }
+  async function flush() {
+    if (!allowed) return;
+    if (busy) { again=true; return; }
+    busy=true;
+    let changed=false;
     try {
-      return new URL(value).origin;
-    } catch (error) {
-      return value.replace(/\/+$/, '');
-    }
-  }
-
-  function isLocalOrFilePage() {
-    const loc = global.location || {};
-    const origin = String(loc.origin || '');
-    const proto = String(loc.protocol || '');
-
-    // Real file:// pages have protocol === 'file:' and opaque origin 'null'.
-    // A sandboxed https:// iframe also has origin 'null' but protocol 'https:',
-    // so checking protocol first prevents sandboxed third-party frames from
-    // impersonating the local learning site.
-    if (proto) {
-      if (proto === 'file:') {
-        return true;
+      while(true) {
+        const {owner,session,rows}=await message({type:'account-batch'});
+        if (!rows?.length) break;
+        const first=rows[0];
+        const body=first.remove
+          ? {action:'remove',word:first.word,time:first.time,extensionOnly:true,session}
+          : {action:'sync',items:rows.map(({op,...item})=>item),session};
+        const result=await fetch(origin+'/api/account',{
+          method:'POST',credentials:'same-origin',cache:'no-store',redirect:'error',
+          headers:{'Content-Type':'application/json','X-CiftSatir':'1'},
+          body:JSON.stringify(body),signal:AbortSignal.timeout(22000)
+        });
+        if (!result.ok || (await result.json()).account?.id!==owner) throw Error('Hesap değişti.');
+        await message({type:'account-ack',owner,ops:rows.map(x=>x.op)});
+        changed=true;
       }
-    } else if (!origin || origin === 'null') {
-      // Minimal test sandboxes that only provide location.origin = 'null'.
-      return true;
-    }
-
-    const norm = normalizeOrigin(origin);
-    return /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i.test(norm);
-  }
-
-  // file:// pages report the opaque origin "null", which is not a valid
-  // targetOrigin. The message never leaves this window, so "*" is safe there.
-  function targetOrigin() {
-    const origin = global.location && global.location.origin;
-    return !origin || origin === 'null' ? '*' : origin;
-  }
-
-  function post(message) {
-    if (!allowed) {
-      return;
-    }
-    try {
-      global.postMessage(Object.assign({ source: SOURCE_EXT }, message), targetOrigin());
-    } catch (error) {
-      // A failed post must not break the page.
+      retries=0;
+    } catch {
+      if (retries++<3) schedule(2000*retries);
+    } finally {
+      if(changed)channel.postMessage('words');
+      busy=false;
+      if(again){again=false;schedule();}
     }
   }
-
-  function activateBridge() {
-    if (allowed) {
-      return;
-    }
-    allowed = true;
-    if (!greeted) {
-      greeted = true;
-      post({ type: 'hello' });
-    }
-  }
-
-  // The site stores senses; the shared library stores flat meanings plus
-  // examples. Converting here keeps shared/library.js's own schema as the one
-  // canonical shape.
-  function fromSiteEntry(raw) {
-    if (!raw || !raw.word) {
-      return null;
-    }
-
-    const senses = Array.isArray(raw.senses) ? raw.senses : [];
-    const meanings = [];
-    const examples = [];
-
-    if (raw.gloss) {
-      meanings.push(String(raw.gloss));
-    }
-
-    for (const sense of senses) {
-      if (!sense) {
-        continue;
-      }
-      if (sense.kisa) {
-        meanings.push(String(sense.kisa));
-      }
-      for (const item of sense.aiExamples || []) {
-        if (item && item.en) {
-          examples.push({ en: String(item.en), tr: String(item.tr || ''), source: 'site' });
-        }
-      }
-    }
-
-    return {
-      word: String(raw.word),
-      lemma: String(raw.lemma || ''),
-      display: String(raw.display || raw.word),
-      meanings: Array.from(new Set(meanings.filter(Boolean))),
-      partOfSpeech: String(raw.pos || ''),
-      ipa: String(raw.ipa || ''),
-      examples: examples,
-      savedAt: Number(raw.addedAt) || Date.now(),
-      origin: 'site',
-      siteId: String(raw.id || ''),
-      source: raw.context
-        ? { sentence: String(raw.context), trSentence: '' }
-        : null
-    };
-  }
-
-  async function snapshot() {
-    const list = await DS.library.all();
-    return list.map((entry) => DS.library.toSiteEntry(entry)).filter(Boolean);
-  }
-
-  async function sendSync() {
-    const library = await snapshot();
-    post({ type: 'sync', library: library });
-  }
-
-  function scheduleSync() {
-    clearTimeout(syncTimer);
-    syncTimer = setTimeout(() => {
-      sendSync().catch(() => {});
-    }, 120);
-  }
-
-  function isSiteEvent(event) {
-    if (!allowed) {
-      return false;
-    }
-    if (event.source !== global) {
-      return false;
-    }
-    const origin = event.origin;
-    return origin === global.location.origin || origin === 'null' || origin === '';
-  }
-
-  async function handleSiteMessage(data) {
-    if (data.type === 'hello') {
-      post({ type: 'hello-ack' });
-      await sendSync();
-      return;
-    }
-
-    siteSeen = true;
-
-    if (data.type === 'ready') {
-      await sendSync();
-      return;
-    }
-
-    if (data.type === 'upsert') {
-      const rows = (Array.isArray(data.entries) ? data.entries : [])
-        .map(fromSiteEntry)
-        .filter(Boolean);
-      if (rows.length) {
-        await DS.library.merge(rows);
-      }
-      await sendSync();
-      return;
-    }
-
-    if (data.type === 'unstar') {
-      if (data.word) {
-        await DS.library.remove(data.word);
-      }
-      await sendSync();
-    }
-  }
-
-  global.addEventListener('message', (event) => {
-    if (!isSiteEvent(event)) {
-      return;
-    }
-
-    const data = event.data;
-    if (!data || typeof data !== 'object' || data.source !== SOURCE_SITE) {
-      return;
-    }
-
-    handleSiteMessage(data).catch(() => {});
+  channel.onmessage=()=>schedule();
+  global.addEventListener('visibilitychange',()=>{
+    if (!global.document?.hidden) schedule();
   });
-
-  // Stars added from the video panel must reach an open site tab immediately.
-  DS.library.subscribe(() => {
-    if (siteSeen) {
-      scheduleSync();
-    }
+  global.addEventListener('message',event=>{
+    if(event.source===global && event.origin===origin && event.data?.source==='ck-site' &&
+       event.data.type==='ready')schedule();
   });
-
-  // Only activate on the local learning site (localhost / 127.0.0.1 / file://)
-  // or a custom origin explicitly saved in settings. Ordinary web pages
-  // (YouTube, Netflix, third-party sites) never receive a greeting and cannot
-  // read or mutate the vocabulary library via postMessage.
-  if (isLocalOrFilePage()) {
-    activateBridge();
-  } else if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local &&
-    DS.constants && DS.constants.STORAGE_SETTINGS) {
-    const pageOrigin = normalizeOrigin(global.location && global.location.origin);
-    if (pageOrigin) {
-      Promise.resolve(chrome.storage.local.get(DS.constants.STORAGE_SETTINGS))
-        .then((stored) => {
-          const settings = stored && stored[DS.constants.STORAGE_SETTINGS];
-          const configured = settings && settings.siteUrl ? normalizeOrigin(settings.siteUrl) : '';
-          if (configured && configured === pageOrigin) {
-            activateBridge();
-          }
-        })
-        .catch(() => {});
-    }
-  }
-
-  DS.siteBridge = {
-    sync: sendSync,
-    available: () => siteSeen,
-    isAllowed: () => allowed,
-    targetOrigin: targetOrigin
-  };
-})(typeof self !== 'undefined' ? self : this);
+  global.addEventListener('online',()=>schedule());
+  // A site message alone cannot request guest data. An actual click on the
+  // canonical site and a confirmation are both required for a one-time copy.
+  global.addEventListener('click',async event=>{
+    if(!event.isTrusted || !event.target?.closest?.('#guestCopy'))return;
+    const respond=(items,error)=>global.postMessage({source:'dualsub-ext',type:'guest-copy',items,error},origin);
+    try{
+      const rows=await DS.library.all();
+      if(!rows.length)return respond([]);
+      if(!global.confirm(rows.length+' misafir kelimesi, anlamı ve örnek cümleleri bu tarayıcıdaki ÇiftSatır sitesine kopyalansın mı? Site hesabına gönderilmez.'))return;
+      respond(rows.map(item=>({
+        word:item.word,meaning:item.meanings.join(', ').slice(0,1500),
+        sentence:(item.source?.sentence||'').slice(0,650),
+        translation:(item.source?.trSentence||'').slice(0,650),time:item.savedAt
+      })));
+    }catch{respond([],true)}
+  });
+  global.addEventListener('message',e=>{
+    if(e.source===global&&e.origin===origin&&e.data?.source==='ck-site'&&e.data.type==='guest-check')
+      global.postMessage({source:'dualsub-ext',type:'guest-ready'},origin);
+  });
+  global.addEventListener('pageshow',()=>schedule());
+  chrome.storage.onChanged.addListener((changes,area)=>{
+    if(area==='local' && Object.keys(changes).some(k=>k.startsWith('cs:queue:') && changes[k].newValue?.length))schedule();
+  });
+  global.postMessage({source:'dualsub-ext',type:'hello'},origin);
+  schedule();
+})(typeof self!=='undefined'?self:this);

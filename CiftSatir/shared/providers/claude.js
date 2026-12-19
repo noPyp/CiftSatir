@@ -111,7 +111,7 @@
       // 401 and 403 are the two failures a user can act on, so they get a
       // message that says what to do rather than the raw API text.
       if (response.status === 401) {
-        throw new Error('API anahtarı geçersiz. Popup → Gelişmiş ayarlar bölümünden kontrol et.');
+        throw new Error('API anahtarı geçersiz. Yardım → Servis ve önbellek bölümünden kontrol et.');
       }
       if (response.status === 403) {
         throw new Error('Bu anahtarın bu isteği yapma izni yok.');

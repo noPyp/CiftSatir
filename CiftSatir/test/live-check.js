@@ -219,9 +219,7 @@ function startServer(port, iframeSrc) {
 
     /* ---- the popup's "open learning site" button ---- */
 
-    // The button used to open a dead tab when the local dev server was not
-    // running. It must now fall back to the built HTML file. The server address
-    // is pointed at a closed port so the fallback is deterministic.
+    // Old settings cannot redirect the site shortcut.
     if (worker) {
       const extensionId = new URL(worker.url()).host;
 
@@ -240,19 +238,11 @@ function startServer(port, iframeSrc) {
       const opened = await openedPromise;
 
       if (!opened) {
-        check('the site button opens the built file when the server is down', false,
+        check('opens ÇiftSatır', false,
           'no tab was opened');
       } else {
-        await opened.waitForURL(/Ceviri-Kitabi\.html/i, { timeout: 10000 }).catch(() => {});
-        await opened.waitForLoadState('domcontentloaded').catch(() => {});
-        const openedUrl = opened.url();
-        check('the site button opens the built file when the server is down',
-          /^file:\/\/\/.*Ceviri-Kitabi\.html$/i.test(openedUrl), JSON.stringify(openedUrl));
-
-        const title = await opened.title().catch(() => '');
-        check('the opened site is the real application',
-          /Çeviri Kitabı|Ceviri Kitabi/.test(title), title);
-
+        await opened.waitForURL('https://ciftsatir.vercel.app/#anasayfa').catch(() => {});
+        check('opens ÇiftSatır', opened.url() === 'https://ciftsatir.vercel.app/#anasayfa', opened.url());
         await opened.close();
       }
 

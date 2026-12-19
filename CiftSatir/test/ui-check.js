@@ -78,12 +78,8 @@ for (const item of workerMessages) {
 }
 
 check('popup never posts a placeholder URL', !/example\.com|localhost:3000|your-domain/i.test(js + html));
-check('popup default site address matches the dev server',
-  js.includes('http://127.0.0.1:5173/'));
-check('popup has a file fallback for the learning site',
-  js.includes('siteFileUrl') && js.includes('Ceviri-Kitabi.html'));
-check('popup probes the server before opening the site',
-  js.includes('probeServer') && js.includes('resolveSiteBase'));
+check('popup links to live ÇiftSatır', read('shared/constants.js').includes('https://ciftsatir.vercel.app') && js.includes('DS.constants.SITE_ORIGIN'));
+check('home shortcut only', html.includes('id="openSite"') && !html.includes('id="openWords"') && js.includes('/#anasayfa'));
 check('popup can inject the content script into an existing tab',
   js.includes('chrome.scripting.executeScript') && js.includes('injectContentScript'));
 check('popup injects every manifest content script entry, including the MAIN world one',
@@ -102,7 +98,7 @@ check('popup verifies the page after a change instead of assuming it worked',
 // "Kontrol ediliyor…" forever with every switch dead.
 check('popup aliases the shared namespace instead of relying on a global DS',
   js.includes('globalThis.DualSub'));
-check('the site file field is editable', html.includes('id="siteFileInput"') && html.includes('id="saveSiteFile"'));
+check('no manual site configuration', !/siteFileInput|siteUrlInput|advancedToggle/.test(html));
 
 // ---- scripts ----
 

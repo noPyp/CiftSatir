@@ -216,14 +216,15 @@ async function diagOf(worker, pageName, attempts) {
   const tries = attempts || 6;
   for (let i = 0; i < tries; i += 1) {
     const report = await worker.evaluate(async (needle) => {
-      const tabs = await chrome.tabs.query({});
-      const tab = tabs.find((row) => row.url && row.url.indexOf(needle) !== -1);
-      if (!tab || typeof tab.id !== 'number') {
-        return { error: 'tab not found' };
+      // The extension has no reason to read localhost URLs via the tabs API.
+      // Match the fixture using the URL reported by its content script.
+      for (const tab of await chrome.tabs.query({})) {
+        if (typeof tab.id !== 'number') continue;
+        const report = await chrome.tabs.sendMessage(tab.id,{type:'diagnose'},{frameId:0})
+          .catch(()=>null);
+        if (report?.url?.includes(needle)) return report;
       }
-      const response = await chrome.tabs.sendMessage(tab.id, { type: 'diagnose' })
-        .catch((error) => ({ error: String(error.message) }));
-      return response;
+      return {error:'fixture unavailable'};
     }, pageName).catch((error) => ({ evalError: String(error && error.message || error) }));
 
     if (report && !report.error && !report.evalError) {
