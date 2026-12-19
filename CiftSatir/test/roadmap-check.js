@@ -146,7 +146,6 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     );
     check('sandboxed https iframe with null origin is blocked', sb2.DualSub.siteBridge.isAllowed(), false);
 
-    // Custom configured siteUrl origin is allowed asynchronously.
     const customMock = makeChromeStorage({
       settings: { siteUrl: 'https://my-english.example/app/' }
     });
@@ -161,8 +160,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       }
     );
     await sleep(30);
-    check('configured custom siteUrl origin activates bridge', sb3.DualSub.siteBridge.isAllowed(), true);
-    checkTrue('configured custom siteUrl receives hello', customPosted.some((m) => m.type === 'hello'));
+    check('legacy URL ignored', sb3.DualSub.siteBridge.isAllowed(), false);
+    check('legacy URL gets no greeting', customPosted.length, 0);
   }
 
   /* ---- 2. library lemma deduplication & concurrent write lock ---- */

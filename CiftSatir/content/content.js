@@ -31,15 +31,14 @@
     turkishOn: true,
     englishOn: true,
     blurTurkish: false,
-    enColor: '#f8fbff',
-    trColor: '#dff7e6',
-    hoverColor: '#38bdf8',
+    enColor: '#faf9f5',
+    trColor: '#fff0b8',
+    hoverColor: '#ffd23f',
     bgOpacity: 58,
     textShadow: 'soft',
     hideNativeSubtitles: true,
     fontSize: 100,
     position: 'bottom',
-    siteUrl: 'http://127.0.0.1:5173/',
     starredKeys: new Set(),
     lastClickedSpan: null,
     pausedByPanel: false,
@@ -316,9 +315,6 @@
     }
     if (next.position === 'bottom' || next.position === 'middle' || next.position === 'top') {
       state.position = next.position;
-    }
-    if (typeof next.siteUrl === 'string' && next.siteUrl) {
-      state.siteUrl = next.siteUrl;
     }
     if (typeof next.debug === 'boolean') {
       state.debug = next.debug;
@@ -1039,8 +1035,8 @@
         }, 60000);
       },
       isStarred: (word) => DS.messaging.isStarred(word),
-      setStarred: (word, starred, source, examples) =>
-        DS.messaging.setStarred(word, starred, source, examples),
+      setStarred: (word, starred, source, examples, owner) =>
+        DS.messaging.setStarred(word, starred, source, examples, owner),
       onPlay: () => {
         if (video.isConnected) {
           Promise.resolve(video.play()).catch(() => {});
@@ -1820,7 +1816,6 @@
       trSource: store ? String((store.metaFor(TR) || {}).source || '') : '',
       fontSize: state.fontSize,
       position: state.position,
-      siteUrl: state.siteUrl,
       isSite: Boolean(DS.siteBridge && DS.siteBridge.available()),
       autoTranslated: Boolean(store && state.autoTrByStore.get(store)),
       translationError: state.translationError,
@@ -2456,7 +2451,7 @@
     if (!DS.library) {
       return;
     }
-    DS.library.all().then(refreshStarredKeys).catch(() => {});
+    DS.library.visible().then(refreshStarredKeys).catch(() => {});
     DS.library.subscribe(refreshStarredKeys);
   }
 

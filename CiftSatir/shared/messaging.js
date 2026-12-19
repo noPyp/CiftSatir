@@ -77,13 +77,14 @@
       context: context || ''
     }, 60000),
     isStarred: (word) => send({ type: 'is-starred', word: word }),
-    setStarred: (word, starred, source, examples) => send({
+    setStarred: (word, starred, source, examples, owner) => send({
+      owner,
       type: 'set-starred',
       word: word,
       starred: starred,
       source: source,
       examples: examples
-    }),
+    }, 30000),
     listStarred: () => send({ type: 'list-starred' }),
     removeStarred: (word) => send({ type: 'remove-starred', word: word }),
     getSettings: (timeoutMs) => send({ type: 'get-settings' }, timeoutMs || 10000),

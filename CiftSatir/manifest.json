@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "ÇiftSatır",
   "short_name": "ÇiftSatır",
-  "version": "1.6.0",
+  "version": "1.6.1",
   "description": "İngilizce öğrenmek için çift altyazı: üstte İngilizce, altta Türkçe. Kelimeye tıkla, anlamını ve 5 örnek cümleyi gör.",
   "permissions": [
     "activeTab",
@@ -10,15 +10,14 @@
     "storage"
   ],
   "host_permissions": [
+    "https://ciftsatir.vercel.app/*",
     "https://translate.googleapis.com/*",
     "https://api.mymemory.translated.net/*",
     "https://text.pollinations.ai/*",
     "https://tatoeba.org/*",
     "https://api.dictionaryapi.dev/*",
     "https://*.wiktionary.org/*",
-    "https://api.anthropic.com/*",
-    "http://127.0.0.1/*",
-    "http://localhost/*"
+    "https://api.anthropic.com/*"
   ],
   "background": {
     "service_worker": "background/service-worker.js"

@@ -4,6 +4,7 @@
   const DS = (global.DualSub = global.DualSub || {});
 
   DS.constants = {
+    SITE_ORIGIN: 'https://ciftsatir.vercel.app',
     LAYER_CLASS: 'dualsub-layer',
     LINE_CLASS: 'dualsub-line',
     WORD_CLASS: 'dualsub-word',

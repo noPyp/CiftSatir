@@ -33,9 +33,9 @@
   display: inline-block;
   padding: 2px 9px;
   border-radius: 999px;
-  background: rgba(15, 23, 42, 0.88);
-  border: 1px solid rgba(56, 189, 248, 0.55);
-  color: #e0f2fe;
+  background: rgba(24, 24, 23, 0.88);
+  border: 1px solid rgba(255, 210, 63, 0.55);
+  color: #ffe588;
   font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.02em;
@@ -72,13 +72,13 @@
 
 /* English: the prompt line - bold and full size. */
 .dualsub-line.en {
-  color: var(--dualsub-en-color, #f8fbff);
+  color: var(--dualsub-en-color, #faf9f5);
   font-weight: 700;
 }
 
 /* Turkish: the translation - smaller, quieter, never interactive unless blurred. */
 .dualsub-line.tr {
-  color: var(--dualsub-tr-color, #dff7e6);
+  color: var(--dualsub-tr-color, #fff0b8);
   font-size: calc(var(--dualsub-font-size, 16px) * 0.78);
   font-weight: 500;
   opacity: 0.95;
@@ -109,19 +109,22 @@
 }
 
 .dualsub-word.is-phrase-selected {
-  background: rgba(var(--dualsub-hover-rgb, 56, 189, 248), 0.45);
+  background: rgba(var(--dualsub-hover-rgb, 255, 210, 63), 0.45);
+  text-shadow: 0 1px 3px #000, 0 0 2px #000;
   color: #ffffff;
 }
 
 .dualsub-word:hover,
 .dualsub-word:focus-visible {
-  background: rgba(var(--dualsub-hover-rgb, 56, 189, 248), 0.35);
+  background: rgba(var(--dualsub-hover-rgb, 255, 210, 63), 0.35);
+  text-shadow: 0 1px 3px #000, 0 0 2px #000;
   color: #ffffff;
   outline: none;
 }
 
 .dualsub-word:active {
-  background: rgba(var(--dualsub-hover-rgb, 56, 189, 248), 0.6);
+  background: rgba(var(--dualsub-hover-rgb, 255, 210, 63), 0.6);
+  text-shadow: 0 1px 3px #000, 0 0 2px #000;
 }
 
 /* ---- Meaning panel: sits directly above the subtitle block ---- */
@@ -134,10 +137,10 @@
   box-sizing: border-box;
   padding: 10px 12px;
   border-radius: 10px;
-  background: rgba(17, 24, 39, 0.97);
-  border: 1px solid rgba(148, 163, 184, 0.35);
+  background: rgba(24, 24, 23, 0.97);
+  border: 1px solid rgba(180, 179, 172, 0.35);
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
-  color: #f9fafb;
+  color: #faf9f5;
   font-family: Arial, "Segoe UI", sans-serif;
   font-size: 14px;
   line-height: 1.4;
@@ -169,7 +172,7 @@
 .dualsub-panel-word {
   font-size: 17px;
   font-weight: 700;
-  color: #7dd3fc;
+  color: #ffd23f;
   word-break: break-word;
 }
 
@@ -183,9 +186,9 @@
 .dualsub-panel-btn {
   pointer-events: auto;
   cursor: pointer;
-  border: 1px solid rgba(148, 163, 184, 0.4);
+  border: 1px solid rgba(180, 179, 172, 0.4);
   background: rgba(255, 255, 255, 0.08);
-  color: #e2e8f0;
+  color: #e0dfd9;
   border-radius: 6px;
   padding: 3px 8px;
   font-size: 12px;
@@ -216,7 +219,7 @@
 }
 
 .dualsub-panel-meaning.is-loading {
-  color: #94a3b8;
+  color: #b4b3ac;
   font-style: italic;
 }
 
@@ -225,7 +228,7 @@
 }
 
 .dualsub-panel-ipa {
-  color: #94a3b8;
+  color: #b4b3ac;
   font-size: 12px;
   font-weight: 400;
 }
@@ -233,8 +236,8 @@
 .dualsub-panel-context {
   margin-top: 8px;
   padding: 7px 9px;
-  border-left: 3px solid rgba(125, 211, 252, 0.55);
-  background: rgba(15, 23, 42, 0.7);
+  border-left: 3px solid rgba(255, 210, 63, 0.55);
+  background: rgba(24, 24, 23, 0.7);
   border-radius: 0 6px 6px 0;
 }
 
@@ -246,12 +249,12 @@
   font-size: 10px;
   text-transform: uppercase;
   letter-spacing: 0.06em;
-  color: #94a3b8;
+  color: #b4b3ac;
   margin-bottom: 3px;
 }
 
 .dualsub-panel-context-en {
-  color: #e2e8f0;
+  color: #e0dfd9;
   font-size: 13px;
   line-height: 1.35;
 }
@@ -271,7 +274,7 @@
   font-size: 11px;
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  color: #94a3b8;
+  color: #b4b3ac;
 }
 
 .dualsub-panel-foot {
@@ -313,7 +316,7 @@
 .dualsub-sentence-error {
   font-size: 12px;
   line-height: 1.45;
-  color: #94a3b8;
+  color: #b4b3ac;
   padding: 6px 0;
 }
 
@@ -331,7 +334,7 @@
 .dualsub-panel-sentences {
   margin-top: 10px;
   padding-top: 8px;
-  border-top: 1px solid rgba(148, 163, 184, 0.25);
+  border-top: 1px solid rgba(180, 179, 172, 0.25);
 }
 
 .dualsub-panel-sentences.is-hidden {
@@ -351,7 +354,7 @@
 }
 
 .dualsub-sentence-en {
-  color: #f8fbff;
+  color: #faf9f5;
   font-weight: 600;
 }
 
@@ -365,13 +368,13 @@
   top: 0;
   right: 0;
   font-size: 10px;
-  color: #94a3b8;
+  color: #b4b3ac;
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
 
 .dualsub-sentence-empty {
-  color: #94a3b8;
+  color: #b4b3ac;
   font-size: 12px;
 }
 
@@ -387,9 +390,9 @@
   min-width: 260px;
   padding: 18px 22px;
   border-radius: 12px;
-  border: 2px dashed rgba(125, 211, 252, 0.8);
-  background: rgba(17, 24, 39, 0.95);
-  color: #e0f2fe;
+  border: 2px dashed rgba(255, 210, 63, 0.8);
+  background: rgba(24, 24, 23, 0.95);
+  color: #ffe588;
   font-family: Arial, "Segoe UI", sans-serif;
   font-size: 14px;
   text-align: center;

@@ -93,6 +93,7 @@ const STUB = () => {
       onMessage: { addListener: () => {} }
     },
     tabs: {
+      create: async ({url}) => { stub.opened = url; },
       query: async () => [{ id: 7, url: 'https://www.youtube.com/watch?v=abc' }],
       sendMessage: (tabId, message, callback) => {
         stub.sendCalls += 1;
@@ -205,6 +206,13 @@ async function waitForBadge(page, text, timeoutMs) {
     check('connected page: the badge reports ready subtitles', info.support === 'Altyazı hazır',
       JSON.stringify(info));
     check('connected page: the master switch follows the saved setting', info.master === true, String(info.master));
+
+    await page.evaluate(() => { window.close = () => {}; });
+    for (const [id, route] of [['openSite', '/#anasayfa']]) {
+      await page.click('#' + id);
+      const url = await page.evaluate(() => window.__stub.opened);
+      check('opens ' + route, url === 'https://ciftsatir.vercel.app' + route, url);
+    }
 
     /* ---------- 2. a tab that never answers ---------- */
 

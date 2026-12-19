@@ -221,7 +221,7 @@
   function hexToRgb(hex) {
     const clean = String(hex || '').replace(/^#/, '');
     if (!/^[0-9a-f]{6}$/i.test(clean)) {
-      return '56, 189, 248';
+      return '255, 210, 63';
     }
     const r = parseInt(clean.slice(0, 2), 16);
     const g = parseInt(clean.slice(2, 4), 16);
@@ -235,13 +235,13 @@
     }
     const enColor = /^#[0-9a-f]{6}$/i.test(String(settings.enColor || ''))
       ? settings.enColor
-      : '#f8fbff';
+      : '#faf9f5';
     const trColor = /^#[0-9a-f]{6}$/i.test(String(settings.trColor || ''))
       ? settings.trColor
-      : '#dff7e6';
+      : '#fff0b8';
     const hoverColor = /^#[0-9a-f]{6}$/i.test(String(settings.hoverColor || ''))
       ? settings.hoverColor
-      : '#38bdf8';
+      : '#ffd23f';
     const rawOpacity = Number(settings.bgOpacity);
     const bgOpacity = Number.isFinite(rawOpacity)
       ? Math.min(100, Math.max(0, rawOpacity)) / 100

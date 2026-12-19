@@ -294,17 +294,22 @@
     });
   }
 
+  async function visible() {
+    const state = (await chrome.storage.local.get('cs:active'))['cs:active'];
+    return state ? state.items : readAll();
+  }
+
   function subscribe(fn) {
     if (!chrome.storage || !chrome.storage.onChanged || typeof fn !== 'function') {
       return () => {};
     }
 
     const listener = (changes, area) => {
-      if (area !== 'local' || !changes[KEY]) {
+      if (area !== 'local' || (!changes[KEY] && !changes['cs:active'])) {
         return;
       }
       try {
-        fn(changes[KEY].newValue || []);
+        visible().then(fn).catch(() => {});
       } catch (error) {
         // A broken listener must not break storage handling.
       }
@@ -346,6 +351,8 @@
     KEY: KEY,
     TOMBSTONES: TOMBSTONES,
     all: all,
+    visible,
+    matches: (entry,word) => entriesMatch(entry,keyOf(word),formsOf(word)),
     find: find,
     isStarred: isStarred,
     save: save,

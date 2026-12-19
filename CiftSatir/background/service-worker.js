@@ -22,6 +22,7 @@ importScripts(
   DS_ROOT + 'shared/cache.js',
   DS_ROOT + 'shared/library.js',
   DS_ROOT + 'shared/starred.js',
+  DS_ROOT + 'background/accounts.js',
   DS_ROOT + 'shared/providers/util.js',
   DS_ROOT + 'shared/providers/free-dictionary.js',
   DS_ROOT + 'shared/providers/wiktionary.js',
@@ -62,15 +63,14 @@ importScripts(
       turkishOn: true,
       englishOn: true,
       blurTurkish: false,
-      enColor: '#f8fbff',
-      trColor: '#dff7e6',
-      hoverColor: '#38bdf8',
+      enColor: '#faf9f5',
+      trColor: '#fff0b8',
+      hoverColor: '#ffd23f',
       bgOpacity: 58,
       textShadow: 'soft',
       hideNativeSubtitles: true,
       fontSize: 100,
       position: 'bottom',
-      siteUrl: 'http://127.0.0.1:5173/'
     };
 
     try {
@@ -312,34 +312,34 @@ importScripts(
       return { translations: results };
     },
 
-    'library-count': async () => ({ count: await DS.library.count() }),
-
-    'is-starred': async (message) => DS.starred.isStarred(message.word),
-
-    'set-starred': async (message) => {
-      if (message.starred) {
-        // Reuse the cached lookup so a starred word keeps its meanings without
-        // another round of provider calls.
-        const info = await lookupWordWithStems(message.word);
-        const key = DS.cache.normalizeKey(message.word);
-        const examples = await DS.cache.get(STORES.sentences, key);
-        await DS.starred.star(
-          message.word,
-          info,
-          message.source,
-          Array.isArray(examples) ? examples : []
-        );
-      } else {
-        await DS.starred.unstar(message.word);
-      }
-      return { starred: Boolean(message.starred) };
+    'account-batch': (_,sender) => DS.accounts.batch(sender),
+    'account-ack': (message,sender) => DS.accounts.ack(sender,message),
+    'account-status': () => DS.accounts.status(),
+    'account-import': (message,sender) => {
+      if(sender.url !== chrome.runtime.getURL('ui/popup.html')) throw Error('Yetkisiz işlem.');
+      return DS.accounts.importGuest(message.id);
     },
-
-    'list-starred': async () => DS.starred.list(),
-
+    'library-count': async () => ({count:(await DS.library.visible()).length}),
+    'is-starred': async ({word}) => {
+      const view=await DS.accounts.active();
+      return {owner:view?.id || null,starred:view
+        ? view.items.some(x=>DS.library.matches(x,word))
+        : await DS.starred.isStarred(word)};
+    },
+    'set-starred': async (message) => {
+      let item=null;
+      if (message.starred) {
+        const info=await lookupWordWithStems(message.word);
+        const examples=await DS.cache.get(STORES.sentences,DS.cache.normalizeKey(message.word));
+        item=DS.starred.makeEntry(message.word,info,message.source,Array.isArray(examples)?examples:[]);
+      }
+      await DS.accounts.change(message.word,item,message.owner);
+      return {starred:Boolean(message.starred)};
+    },
+    'list-starred': () => DS.library.visible(),
     'remove-starred': async (message) => {
-      await DS.starred.unstar(message.word);
-      return { removed: true };
+      await DS.accounts.change(message.word,null,message.owner);
+      return {removed:true};
     },
 
     'get-settings': async () => {

@@ -1,6 +1,6 @@
 {
   "name": "ciftsatir",
-  "version": "1.6.0",
+  "version": "1.6.1",
   "private": true,
   "description": "İngilizce öğrenmek için çift altyazı tarayıcı eklentisi (Chromium / Opera GX MV3)",
   "scripts": {
