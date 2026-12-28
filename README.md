@@ -4,6 +4,12 @@
 
 <p align="center"><a href="#kurulum">Eklentiyi kur</a> · <a href="https://ciftsatir.vercel.app">Siteyi aç</a> · <a href="https://github.com/noPyp/CiftSatir/issues">Hata bildir</a></p>
 
+<p align="center">
+<a href="https://github.com/noPyp/CiftSatir/stargazers"><img src="https://img.shields.io/github/stars/noPyp/CiftSatir?label=y%C4%B1ld%C4%B1z&style=for-the-badge&labelColor=14130f&color=ffd952" alt="GitHub yıldız sayısı"></a>
+<a href="https://github.com/noPyp/CiftSatir/releases"><img src="https://img.shields.io/github/downloads/noPyp/CiftSatir/total?label=indirme&style=for-the-badge&labelColor=14130f&color=ffd952" alt="Eklentinin indirilme sayısı"></a>
+<a href="https://github.com/noPyp/CiftSatir/releases/latest"><img src="https://img.shields.io/github/v/release/noPyp/CiftSatir?label=s%C3%BCr%C3%BCm&style=for-the-badge&labelColor=14130f&color=ffd952" alt="Son sürüm"></a>
+</p>
+
 <p align="center"><img src="tanitim/demo.webp" width="100%" alt="Film oynarken altyazıdaki brings kelimesine tıklanıyor, video duruyor, kelime kartı açılıyor ve kelime yıldızlanıyor"></p>
 
 ÇiftSatır ücretsizdir ve üç parçadan oluşur:
@@ -59,7 +65,7 @@ Videoda Türkçe altyazı yoksa İngilizce satırlar otomatik çevrilir.
 
 Chrome, Edge, Opera ve Opera GX'te çalışır.
 
-1. Bu sayfada **Code → Download ZIP** ile dosyaları indir ve klasöre çıkar.
+1. **[Eklentiyi indir](https://github.com/noPyp/CiftSatir/releases/latest/download/CiftSatir-eklenti.zip)** ve ZIP dosyasını klasöre çıkar.
 2. Tarayıcında uzantılar sayfasını aç: `chrome://extensions`, `edge://extensions` veya `opera://extensions`.
 3. **Geliştirici modu**'nu aç.
 4. **Paketlenmemiş öğe yükle**'ye bas ve içinde `manifest.json` olan `CiftSatir` klasörünü seç.
