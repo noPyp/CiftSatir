@@ -7,6 +7,7 @@
 <p align="center">
 <a href="https://github.com/noPyp/CiftSatir/stargazers"><img src="https://img.shields.io/github/stars/noPyp/CiftSatir?label=y%C4%B1ld%C4%B1z&style=for-the-badge&labelColor=14130f&color=ffd952" alt="GitHub yıldız sayısı"></a>
 <a href="https://github.com/noPyp/CiftSatir/releases"><img src="https://img.shields.io/github/downloads/noPyp/CiftSatir/total?label=%C4%B0ND%C4%B0RME&style=for-the-badge&labelColor=14130f&color=ffd952" alt="Eklentinin indirilme sayısı"></a>
+<a href="https://ciftsatir.vercel.app"><img src="https://img.shields.io/endpoint?url=https%3A%2F%2Fciftsatir.vercel.app%2Fapi%2Fsayilar&label=%C3%9CYE&style=for-the-badge&labelColor=14130f&color=ffd952" alt="Sitedeki üye sayısı"></a>
 <a href="https://github.com/noPyp/CiftSatir/releases/latest"><img src="https://img.shields.io/github/v/release/noPyp/CiftSatir?label=s%C3%BCr%C3%BCm&style=for-the-badge&labelColor=14130f&color=ffd952" alt="Son sürüm"></a>
 </p>
 
