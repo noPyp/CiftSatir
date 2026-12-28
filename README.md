@@ -9,11 +9,12 @@
 <a href="https://github.com/noPyp/CiftSatir/releases"><img src="https://img.shields.io/github/downloads/noPyp/CiftSatir/total?label=%C4%B0ND%C4%B0RME&style=for-the-badge&labelColor=14130f&color=ffd952" alt="Eklentinin indirilme sayısı"></a>
 <a href="https://ciftsatir.vercel.app"><img src="https://img.shields.io/endpoint?url=https%3A%2F%2Fciftsatir.vercel.app%2Fapi%2Fsayilar&label=%C3%9CYE&style=for-the-badge&labelColor=14130f&color=ffd952" alt="Sitedeki üye sayısı"></a>
 <a href="https://github.com/noPyp/CiftSatir/releases/latest"><img src="https://img.shields.io/github/v/release/noPyp/CiftSatir?label=s%C3%BCr%C3%BCm&style=for-the-badge&labelColor=14130f&color=ffd952" alt="Son sürüm"></a>
+<a href="#açık-kaynak"><img src="https://img.shields.io/badge/KAYNAK_KODU-A%C3%87IK-ffd952?style=for-the-badge&labelColor=14130f" alt="Kaynak kodu açık"></a>
 </p>
 
 <p align="center"><img src="tanitim/demo.webp" width="100%" alt="Film oynarken altyazıdaki brings kelimesine tıklanıyor, video duruyor, kelime kartı açılıyor ve kelime yıldızlanıyor"></p>
 
-ÇiftSatır ücretsizdir ve üç parçadan oluşur:
+ÇiftSatır ücretsizdir, eklentinin [kaynak kodu açıktır](#açık-kaynak). Üç parçadan oluşur:
 
 | | Ne işe yarar |
 | --- | --- |
@@ -25,9 +26,15 @@ Eklentide yıldızladığın kelime, sitedeki **Kelimelerim** listene ve dersler
 
 ## Eklenti
 
+### YouTube'da çift altyazı
+
+<img src="tanitim/youtube.webp" width="100%" alt="YouTube'da bir MrBeast videosu; üzerinde İngilizce ve Türkçe altyazı alt alta">
+
+YouTube'da altyazılı bir video aç. İngilizce satır üstte, Türkçesi altında görünür.
+
 ### Kelimeye tıkla, anlamını gör
 
-<img src="tanitim/kelime-karti.webp" width="100%" alt="Film sahnesinin üzerinde brings kelimesinin kartı: okunuşu, Türkçesi, geçtiği cümle ve örnek cümleler">
+<img src="tanitim/kelime-karti.webp" width="100%" alt="Tam ekran YouTube videosunun üzerinde hold kelimesinin kartı: okunuşu, Türkçesi, geçtiği cümle ve örnek cümleler">
 
 Kartta kelimenin Türkçesi, türü, okunuşu, o an geçtiği cümle ve çevirili örnek cümleler bulunur. **US** ve **UK** düğmeleri kelimeyi okur, **☆** kelimeyi kaydeder, **Videoyu sürdür** kaldığın yerden devam ettirir.
 
@@ -117,10 +124,14 @@ Ayrıntılar: [Gizlilik sayfası](https://ciftsatir.vercel.app/gizlilik)
 - Netflix'te yalnızca ekrana gelmiş satırlar okunur, altyazı dili İngilizce olmalıdır.
 - Çeviri ve örnek cümleler ücretsiz servislerden gelir. Servis yoğunken örnekler eksik kalabilir, çevirilerde hata olabilir.
 
-## Geliştirenler için
+## Açık kaynak
+
+Eklentinin bütün kodu bu depoda, [CiftSatir](CiftSatir) klasöründe. İnceleyebilir, [hata bildirebilir](https://github.com/noPyp/CiftSatir/issues) veya düzeltmeni pull request olarak gönderebilirsin.
 
 Eklenti derleme gerektirmeyen JavaScript ile yazıldı (Manifest V3). Dosya yapısı, testler ve yeni site ekleme: [teknik belge](CiftSatir/README.md).
 
 ---
 
-<sub>Ekran görüntülerindeki film: <a href="https://commons.wikimedia.org/wiki/File:Sintel_movie_4K.webm">Sintel</a>, © Blender Foundation, <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>. Görüntüler film oynarken eklentiyle alındı.</sub>
+<sub>YouTube görüntülerindeki video: <a href="https://www.youtube.com/watch?v=0e3GPea1Tyg">$456,000 Squid Game In Real Life!</a>, © MrBeast. Altyazı satırları videonun kendi altyazısındandır. ÇiftSatır'ın MrBeast veya YouTube ile bağlantısı yoktur.</sub>
+
+<sub>Diğer görüntülerdeki film: <a href="https://commons.wikimedia.org/wiki/File:Sintel_movie_4K.webm">Sintel</a>, © Blender Foundation, <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>. Görüntüler film oynarken eklentiyle alındı.</sub>
