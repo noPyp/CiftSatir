@@ -410,8 +410,7 @@ Türkçe SRT desteği, `parsers.js` TTML/DFXP ve ASS/SSA ayrıştırıcıları,
 `service-worker.js` ayrı `cues` deposu + paralel satır çevirisi + TTL negatif
 önbellek + `AbortController` timeout iptali. Yeni öğrenme özellikleri: `Shift+Tık`
 öbek/deyim seçimi, `A`/`R`/`D` shadowing cümle gezintisi, `B` Türkçe bulanık
-modu, yıldızlı kelime alt çizgisi ve popup üzerinden Anki (`.tsv`) / JSON dışa
-aktarma.
+modu ve yıldızlı kelime alt çizgisi.
 
 YouTube akıcılık ve çeviri iyileştirmeleri: çakışan ASR zaman aralıklarının
 kırpılması (`cue-model.js`, `sentence-builder.js`), 2 satırlı kayan YouTube
