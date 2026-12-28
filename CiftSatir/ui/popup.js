@@ -38,6 +38,9 @@ document.addEventListener('DOMContentLoaded', () => {
   const enColorInput = $('enColorInput');
   const trColorInput = $('trColorInput');
   const hoverColorInput = $('hoverColorInput');
+  const hoverTextColorInput = $('hoverTextColorInput');
+  const hoverOpacityRange = $('hoverOpacityRange');
+  const hoverOpacityValue = $('hoverOpacityValue');
   const bgOpacityRange = $('bgOpacityRange');
   const bgOpacityValue = $('bgOpacityValue');
   const shadowGroup = $('shadowGroup');
@@ -63,6 +66,8 @@ document.addEventListener('DOMContentLoaded', () => {
     enColor: '#faf9f5',
     trColor: '#fff0b8',
     hoverColor: '#ffd23f',
+    hoverTextColor: '#ffffff',
+    hoverOpacity: 35,
     bgOpacity: 58,
     textShadow: 'soft',
     fontSize: 100,
@@ -396,6 +401,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
   /* ---------- rendering ---------- */
 
+  function hoverOpacity() {
+    const value = Number(state.settings.hoverOpacity);
+    return Number.isFinite(value) ? Math.min(100, Math.max(0, value)) : DEFAULTS.hoverOpacity;
+  }
+
   function settingsPayload() {
     return {
       enabled: Boolean(state.settings.enabled),
@@ -405,6 +415,8 @@ document.addEventListener('DOMContentLoaded', () => {
       enColor: state.settings.enColor || DEFAULTS.enColor,
       trColor: state.settings.trColor || DEFAULTS.trColor,
       hoverColor: state.settings.hoverColor || DEFAULTS.hoverColor,
+      hoverTextColor: state.settings.hoverTextColor || DEFAULTS.hoverTextColor,
+      hoverOpacity: hoverOpacity(),
       bgOpacity: Number.isFinite(Number(state.settings.bgOpacity)) ? Number(state.settings.bgOpacity) : DEFAULTS.bgOpacity,
       textShadow: state.settings.textShadow || DEFAULTS.textShadow,
       fontSize: Number(state.settings.fontSize) || 100,
@@ -456,7 +468,7 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
 
-    for (const key of ['enabled', 'englishOn', 'turkishOn', 'blurTurkish', 'enColor', 'trColor', 'hoverColor', 'bgOpacity', 'textShadow', 'fontSize', 'position']) {
+    for (const key of ['enabled', 'englishOn', 'turkishOn', 'blurTurkish', 'enColor', 'trColor', 'hoverColor', 'hoverTextColor', 'hoverOpacity', 'bgOpacity', 'textShadow', 'fontSize', 'position']) {
       if (loaded[key] !== undefined) {
         state.settings[key] = loaded[key];
       }
@@ -691,6 +703,16 @@ document.addEventListener('DOMContentLoaded', () => {
     if (hoverColorInput) {
       hoverColorInput.value = state.settings.hoverColor || DEFAULTS.hoverColor;
       hoverColorInput.disabled = disabled;
+    }
+    if (hoverTextColorInput) {
+      hoverTextColorInput.value = state.settings.hoverTextColor || DEFAULTS.hoverTextColor;
+      hoverTextColorInput.disabled = disabled;
+    }
+    if (hoverOpacityRange && hoverOpacityValue) {
+      const opacity = hoverOpacity();
+      hoverOpacityRange.value = String(opacity);
+      hoverOpacityValue.textContent = opacity === 0 ? 'Kutu yok' : opacity + '%';
+      hoverOpacityRange.disabled = disabled;
     }
     if (bgOpacityRange && bgOpacityValue) {
       const opacity = Number.isFinite(Number(state.settings.bgOpacity))
@@ -1110,6 +1132,29 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   }
 
+  if (hoverTextColorInput) {
+    hoverTextColorInput.addEventListener('input', () => {
+      state.settings.hoverTextColor = hoverTextColorInput.value;
+      sendLivePatch({ hoverTextColor: hoverTextColorInput.value });
+    });
+    hoverTextColorInput.addEventListener('change', () => {
+      applyPatch({ hoverTextColor: hoverTextColorInput.value });
+    });
+  }
+
+  if (hoverOpacityRange && hoverOpacityValue) {
+    hoverOpacityRange.addEventListener('input', () => {
+      state.settings.hoverOpacity = Number(hoverOpacityRange.value);
+      const opacity = hoverOpacity();
+      hoverOpacityValue.textContent = opacity === 0 ? 'Kutu yok' : opacity + '%';
+      sendLivePatch({ hoverOpacity: opacity });
+    });
+    hoverOpacityRange.addEventListener('change', async () => {
+      await persistNow();
+      scheduleVerify();
+    });
+  }
+
   if (bgOpacityRange && bgOpacityValue) {
     bgOpacityRange.addEventListener('input', () => {
       const opacity = Math.min(100, Math.max(0, Number(bgOpacityRange.value) || 0));
@@ -1139,6 +1184,8 @@ document.addEventListener('DOMContentLoaded', () => {
         enColor: DEFAULTS.enColor,
         trColor: DEFAULTS.trColor,
         hoverColor: DEFAULTS.hoverColor,
+        hoverTextColor: DEFAULTS.hoverTextColor,
+        hoverOpacity: DEFAULTS.hoverOpacity,
         bgOpacity: DEFAULTS.bgOpacity,
         textShadow: DEFAULTS.textShadow,
         fontSize: DEFAULTS.fontSize,
@@ -1159,9 +1206,11 @@ document.addEventListener('DOMContentLoaded', () => {
     style.setProperty('--en', enColorInput.value);
     style.setProperty('--tr', trColorInput.value);
     style.setProperty('--hover', hoverColorInput.value);
+    style.setProperty('--hover-text', hoverTextColorInput.value);
+    style.setProperty('--hover-opacity', hoverOpacityRange.value + '%');
     style.setProperty('--opacity', bgOpacityRange.value / 100);
     style.setProperty('--size', sizeRange.value / 100);
-    for (const range of [sizeRange, bgOpacityRange]) {
+    for (const range of [sizeRange, bgOpacityRange, hoverOpacityRange]) {
       const progress = (range.value - range.min) / (range.max - range.min);
       range.style.setProperty('--progress', progress * 100 + '%');
     }
@@ -1172,21 +1221,22 @@ document.addEventListener('DOMContentLoaded', () => {
     sampleTr.classList.toggle('blurred', blurToggle.checked);
   }
 
-  for (const input of [sizeRange, enColorInput, trColorInput, hoverColorInput, bgOpacityRange]) {
+  for (const input of [sizeRange, enColorInput, trColorInput, hoverColorInput, hoverTextColorInput, hoverOpacityRange, bgOpacityRange]) {
     input.addEventListener('input', renderPreview);
   }
 
   const home = $('home');
-  const views = [$('styleDetails'), helpBody];
+  const views = [$('styleDetails'), helpBody, $('savedWords')];
   function showPanel(panel, focus) {
     home.hidden = Boolean(panel);
     preview.hidden = !!panel && panel !== views[0];
+    preview.classList.toggle('show-hover', panel === views[0]);
     for (const view of views) view.hidden = view !== panel;
     window.scrollTo(0, 0);
     focus.focus({ preventScroll: true });
   }
 
-  for (const button of [$('styleButton'), helpToggle]) {
+  for (const button of [$('styleButton'), helpToggle, $('savedButton')]) {
     const panel = $(button.getAttribute('aria-controls'));
     const back = panel.querySelector('.back');
     button.addEventListener('click', () => showPanel(panel, back));
@@ -1241,6 +1291,47 @@ document.addEventListener('DOMContentLoaded', () => {
     };
   }
   showAccount().catch(()=>{});
+
+  // Read-only: the newest words with their meanings and the line they came from.
+  const SAVED_LIMIT = 100;
+  async function showSaved() {
+    const words = await DS.messaging.send({ type: 'list-starred' }, 10000);
+    const list = $('savedList');
+    list.textContent = '';
+    const line = (tag, className, text) => {
+      const element = document.createElement(tag);
+      element.className = className;
+      element.textContent = text;
+      return element;
+    };
+    if (!Array.isArray(words) || !words.length) {
+      $('savedCount').textContent = '';
+      list.appendChild(line('li', 'saved-empty', Array.isArray(words)
+        ? 'Henüz kelime yok. Altyazıda bir kelimeye tıkla, sonra ☆ düğmesine bas.'
+        : 'Kelimeler alınamadı. Pencereyi kapatıp yeniden aç.'));
+      return;
+    }
+    $('savedCount').textContent = String(words.length);
+    const newest = words.slice().sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0));
+    for (const [index, item] of newest.slice(0, SAVED_LIMIT).entries()) {
+      const row = document.createElement('li');
+      row.style.setProperty('--order', index);
+      const word = line('strong', '', item.word);
+      word.lang = 'en';
+      row.append(word, line('span', '', (item.meanings || []).join(', ') || 'Anlam kaydedilmemiş'));
+      const sentence = item.source && item.source.sentence;
+      if (sentence) {
+        const quote = line('small', '', sentence);
+        quote.lang = 'en';
+        row.append(quote);
+      }
+      list.appendChild(row);
+    }
+    if (words.length > SAVED_LIMIT) {
+      list.appendChild(line('li', 'saved-empty', 'Son ' + SAVED_LIMIT + ' kelime gösteriliyor. Tamamı ÇiftSatır sitesinde.'));
+    }
+  }
+  showSaved().catch(() => {});
   $('openSite').addEventListener('click', openLearningSite);
 
   saveKeyButton.addEventListener('click', async () => {
@@ -1301,7 +1392,7 @@ document.addEventListener('DOMContentLoaded', () => {
       }
 
       const next = change.newValue;
-      for (const key of ['enabled', 'englishOn', 'turkishOn', 'blurTurkish', 'enColor', 'trColor', 'hoverColor', 'bgOpacity', 'textShadow', 'fontSize', 'position']) {
+      for (const key of ['enabled', 'englishOn', 'turkishOn', 'blurTurkish', 'enColor', 'trColor', 'hoverColor', 'hoverTextColor', 'hoverOpacity', 'bgOpacity', 'textShadow', 'fontSize', 'position']) {
         if (Object.prototype.hasOwnProperty.call(next, key)) {
           state.settings[key] = next[key];
         }

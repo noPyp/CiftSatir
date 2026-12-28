@@ -205,7 +205,12 @@
 
     if (panelWasVisible) {
       panel.el.style.visibility = '';
-      panel.position(overlayRect);
+      // While paused the reader is looking at the card, so a late Turkish line
+      // that only changes the subtitle's height must not move it. It still
+      // follows the video when that moves, resizes or enters fullscreen.
+      if (!layoutUnchanged || !video.paused) {
+        panel.position(overlayRect);
+      }
     }
 
     overlay.__dualsubLayout = layout;
@@ -242,6 +247,13 @@
     const hoverColor = /^#[0-9a-f]{6}$/i.test(String(settings.hoverColor || ''))
       ? settings.hoverColor
       : '#ffd23f';
+    const hoverTextColor = /^#[0-9a-f]{6}$/i.test(String(settings.hoverTextColor || ''))
+      ? settings.hoverTextColor
+      : '#ffffff';
+    const rawHoverOpacity = Number(settings.hoverOpacity);
+    const hoverOpacity = Number.isFinite(rawHoverOpacity)
+      ? Math.min(100, Math.max(0, rawHoverOpacity)) / 100
+      : 0.35;
     const rawOpacity = Number(settings.bgOpacity);
     const bgOpacity = Number.isFinite(rawOpacity)
       ? Math.min(100, Math.max(0, rawOpacity)) / 100
@@ -252,6 +264,8 @@
     overlay.style.setProperty('--dualsub-tr-color', trColor);
     overlay.style.setProperty('--dualsub-hover-color', hoverColor);
     overlay.style.setProperty('--dualsub-hover-rgb', hexToRgb(hoverColor));
+    overlay.style.setProperty('--dualsub-hover-text', hoverTextColor);
+    overlay.style.setProperty('--dualsub-hover-opacity', String(hoverOpacity));
     overlay.style.setProperty('--dualsub-bg-opacity', String(bgOpacity));
     overlay.style.setProperty('--dualsub-text-shadow', shadow);
   }
@@ -264,7 +278,9 @@
     for (const span of words) {
       const w = span && span.dataset && span.dataset.word;
       const l = span && span.dataset && span.dataset.lemma;
-      const starred = Boolean(hasSet && ((w && starredKeys.has(w)) || (l && starredKeys.has(l))));
+      // "headaches" stems to "headach" first; the plain "-s" form covers it.
+      const singular = w && /es$/.test(w) ? w.slice(0, -1) : '';
+      const starred = Boolean(hasSet && [w, l, singular].some((form) => form && starredKeys.has(form)));
       span.classList.toggle('is-starred-word', starred);
     }
   }
@@ -320,6 +336,10 @@
 
       handler(event, span);
     });
+
+    // In fullscreen the layer lives inside the player. The rest of the gesture
+    // must not reach it either: a double click on a word toggled fullscreen.
+    DS.panel.keepFromPlayer(englishLine);
 
     // Keyboard access for the word spans, which are focusable.
     englishLine.addEventListener('keydown', (event) => {
@@ -405,6 +425,7 @@
     overlay.__dualsubOnWordClick = onWordClick || null;
 
     if (cueChanged) {
+      const spoken = overlay.__dualsubEnglishLine.textContent;
       // Rebuilding the line would destroy the span the panel is anchored to, so
       // an open panel would lose its word. The panel is left open instead: the
       // user is reading a definition or a five-sentence list, and yanking it
@@ -412,6 +433,7 @@
       // Escape, the Kapat button, or a click on a different word.
       if (enCue && enText) {
         overlay.__dualsubWords = renderEnglish(overlay.__dualsubEnglishLine, enCue, settings && settings.starredKeys);
+        DS.motion?.line(overlay.__dualsubEnglishLine, spoken, enText);
       } else {
         // Turkish-only source or a gap in English. Explicitly clear the old
         // sentence instead of leaving it under the new Turkish line.
@@ -425,6 +447,7 @@
 
     if (trChanged) {
       renderTurkish(overlay.__dualsubTurkishLine, trText);
+      DS.motion?.line(overlay.__dualsubTurkishLine, overlay.__dualsubTurkishText, trText);
       overlay.__dualsubTurkishText = trText;
     }
 

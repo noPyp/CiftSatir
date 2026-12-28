@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "ÇiftSatır",
   "short_name": "ÇiftSatır",
-  "version": "1.6.1",
+  "version": "1.9.0",
   "description": "İngilizce öğrenmek için çift altyazı: üstte İngilizce, altta Türkçe. Kelimeye tıkla, anlamını ve 5 örnek cümleyi gör.",
   "permissions": [
     "activeTab",
@@ -40,6 +40,7 @@
         "shared/messaging.js",
         "content/site-bridge.js",
         "content/words.js",
+        "content/motion.js",
         "content/panel.js",
         "content/overlay.js",
         "adaptors/registry.js",

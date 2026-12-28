@@ -34,6 +34,8 @@
     enColor: '#faf9f5',
     trColor: '#fff0b8',
     hoverColor: '#ffd23f',
+    hoverTextColor: '#ffffff',
+    hoverOpacity: 35,
     bgOpacity: 58,
     textShadow: 'soft',
     hideNativeSubtitles: true,
@@ -262,6 +264,8 @@
       enColor: state.enColor,
       trColor: state.trColor,
       hoverColor: state.hoverColor,
+      hoverTextColor: state.hoverTextColor,
+      hoverOpacity: state.hoverOpacity,
       bgOpacity: state.bgOpacity,
       textShadow: state.textShadow,
       hideNativeSubtitles: state.hideNativeSubtitles,
@@ -275,7 +279,7 @@
     const next = patch || {};
     const wasEnabled = state.enabled;
 
-    if (['enabled', 'englishOn', 'turkishOn', 'blurTurkish', 'enColor', 'trColor', 'hoverColor', 'bgOpacity', 'textShadow', 'hideNativeSubtitles', 'fontSize', 'position']
+    if (['enabled', 'englishOn', 'turkishOn', 'blurTurkish', 'enColor', 'trColor', 'hoverColor', 'hoverTextColor', 'hoverOpacity', 'bgOpacity', 'textShadow', 'hideNativeSubtitles', 'fontSize', 'position']
       .some((key) => Object.prototype.hasOwnProperty.call(next, key))) {
       state.settingsTouchedAt = Date.now();
     }
@@ -300,6 +304,12 @@
     }
     if (typeof next.hoverColor === 'string' && /^#[0-9a-f]{6}$/i.test(next.hoverColor)) {
       state.hoverColor = next.hoverColor;
+    }
+    if (typeof next.hoverTextColor === 'string' && /^#[0-9a-f]{6}$/i.test(next.hoverTextColor)) {
+      state.hoverTextColor = next.hoverTextColor;
+    }
+    if (next.hoverOpacity !== undefined && Number.isFinite(Number(next.hoverOpacity))) {
+      state.hoverOpacity = Math.min(100, Math.max(0, Number(next.hoverOpacity)));
     }
     if (next.bgOpacity !== undefined && Number.isFinite(Number(next.bgOpacity))) {
       state.bgOpacity = Math.min(100, Math.max(0, Number(next.bgOpacity)));
@@ -483,13 +493,15 @@
     // Clear previous phrase highlight on the current overlay.
     const allWords = Array.isArray(overlay.__dualsubWords) ? overlay.__dualsubWords : [];
     for (const el of allWords) {
-      el.classList.remove('is-phrase-selected');
+      el.classList.remove('is-phrase-selected', 'is-active-word');
     }
+    span.classList.add('is-active-word');
 
     // Shift+click selects a contiguous 2-4 word phrase (phrasal verbs / idioms
     // such as "give up", "figure out", "take for granted") between the previous
     // clicked word and the current word on the same line.
     let word = (span.textContent || span.dataset.word || '').trim();
+    let wordRect = span.getBoundingClientRect();
     if (event.shiftKey && state.lastClickedSpan && state.lastClickedSpan !== span &&
       allWords.length && allWords.includes(state.lastClickedSpan) && allWords.includes(span)) {
       const a = allWords.indexOf(state.lastClickedSpan);
@@ -500,6 +512,12 @@
         const slice = allWords.slice(from, to + 1);
         slice.forEach((el) => el.classList.add('is-phrase-selected'));
         word = slice.map((el) => (el.textContent || el.dataset.word || '').trim()).filter(Boolean).join(' ');
+        // The whole phrase takes off together, unless it wraps over two lines.
+        const first = slice[0].getBoundingClientRect();
+        const last = slice[slice.length - 1].getBoundingClientRect();
+        wordRect = first.top === last.top
+          ? new DOMRect(first.left, first.top, last.right - first.left, first.height)
+          : null;
       }
     } else {
       state.lastClickedSpan = span;
@@ -538,7 +556,7 @@
       : null;
 
     panel.__dualsubSource = source;
-    panel.show(word, overlay.getBoundingClientRect(), source);
+    panel.show(word, overlay.getBoundingClientRect(), source, wordRect);
   }
 
   function render(video) {
@@ -1037,6 +1055,11 @@
       isStarred: (word) => DS.messaging.isStarred(word),
       setStarred: (word, starred, source, examples, owner) =>
         DS.messaging.setStarred(word, starred, source, examples, owner),
+      onHide: () => {
+        for (const el of overlay.__dualsubWords || []) {
+          el.classList.remove('is-active-word');
+        }
+      },
       onPlay: () => {
         if (video.isConnected) {
           Promise.resolve(video.play()).catch(() => {});
@@ -1144,7 +1167,14 @@
 
     const handlers = {
       timeupdate: sync,
-      play: onPlay,
+      play: () => {
+        // Resumed with Space or the player's own button: the reader is done, and
+        // in a small window an open card would keep covering the picture.
+        if (panel.isOpen()) {
+          panel.hide();
+        }
+        onPlay();
+      },
       playing: onPlay,
       pause: onPauseOrEnd,
       seeking: sync,
@@ -1884,9 +1914,11 @@
     }
     const now = Number(video.currentTime) || 0;
     let index = -1;
+    let speaking = false;
     for (let i = 0; i < cues.length; i += 1) {
       if (now >= cues[i].start && now < cues[i].end) {
         index = i;
+        speaking = true;
         break;
       }
       if (cues[i].start > now) {
@@ -1902,7 +1934,9 @@
     if (direction === 'repeat') {
       targetIdx = Math.max(0, index);
     } else if (direction === 'prev') {
-      targetIdx = Math.max(0, index - 1);
+      // In a silent gap `index` is the line that was just heard, so that line is
+      // the previous one.
+      targetIdx = Math.max(0, speaking ? index - 1 : index);
     } else if (direction === 'next') {
       targetIdx = Math.min(cues.length - 1, index + 1);
     }

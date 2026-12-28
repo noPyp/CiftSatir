@@ -1,2 +1,119 @@
-# CiftSatir
-İngilizce öğrenenler için ücretsiz çift altyazılı tarayıcı uzantısı. YouTube, Netflix ve desteklenen HTML5 video oynatıcılarda İngilizce ve Türkçe altyazıları aynı anda görüntüler. Anlamını ve telaffuzunu keşfetmek için herhangi bir İngilizce kelimeye tıklayın. Tamamlayıcı öğrenme web sitesiyle kelimeleri paylaşılan bir kitaplığa kaydedin.
+<h1 align="center">ÇiftSatır</h1>
+
+<p align="center">İzlediğin videoda İngilizce altyazı üstte, Türkçesi altta.<br>Bilmediğin kelimeye tıkla: video durur, anlamı ve örnek cümleleri açılır.</p>
+
+<p align="center"><a href="#kurulum">Eklentiyi kur</a> · <a href="https://ciftsatir.vercel.app">Siteyi aç</a> · <a href="https://github.com/noPyp/CiftSatir/issues">Hata bildir</a></p>
+
+<p align="center"><img src="tanitim/demo.webp" width="100%" alt="Film oynarken altyazıdaki brings kelimesine tıklanıyor, video duruyor, kelime kartı açılıyor ve kelime yıldızlanıyor"></p>
+
+ÇiftSatır ücretsizdir ve üç parçadan oluşur:
+
+| | Ne işe yarar |
+| --- | --- |
+| **[Tarayıcı eklentisi](#eklenti)** | YouTube, Netflix ve HTML5 videolarda çift altyazı gösterir |
+| **[Site](#site)** | 1000 İngilizce klasik, günlük kelime dersi, dinleme ve gramer |
+| **[Android uygulaması](#android-uygulaması)** | Kitaplar ve dersler telefonda, internetsiz de çalışır |
+
+Eklentide yıldızladığın kelime, sitedeki **Kelimelerim** listene ve derslerine eklenebilir.
+
+## Eklenti
+
+### Kelimeye tıkla, anlamını gör
+
+<img src="tanitim/kelime-karti.webp" width="100%" alt="Film sahnesinin üzerinde brings kelimesinin kartı: okunuşu, Türkçesi, geçtiği cümle ve örnek cümleler">
+
+Kartta kelimenin Türkçesi, türü, okunuşu, o an geçtiği cümle ve çevirili örnek cümleler bulunur. **US** ve **UK** düğmeleri kelimeyi okur, **☆** kelimeyi kaydeder, **Videoyu sürdür** kaldığın yerden devam ettirir.
+
+### Ayarlar bir tık uzakta
+
+<img src="tanitim/ayar-penceresi.webp" width="100%" alt="Arkada film açıkken ÇiftSatır ayar penceresi: İngilizce ve Türkçe satır anahtarları, yazı boyutu, konum ve renkler">
+
+- İngilizce ve Türkçe satırı ayrı ayrı açıp kapatabilirsin.
+- Türkçeyi bulanıklaştırıp önce kendin tahmin edebilirsin.
+- Yazı boyutunu, konumunu ve renklerini değiştirebilirsin.
+
+### Nerede çalışır
+
+| | |
+| --- | --- |
+| **YouTube** | Hazır ve otomatik altyazılı videolar. Shorts'ta kapalıdır. |
+| **Netflix** | Ekrana gelen altyazı satırları |
+| **Diğer siteler** | Altyazısı ayrı dosya olarak gelen HTML5 oynatıcılar |
+| **Kendi altyazın** | `.srt` veya `.vtt` dosyasını videonun üzerine sürükle |
+
+Videoda Türkçe altyazı yoksa İngilizce satırlar otomatik çevrilir.
+
+### Klavye kısayolları
+
+| Tuş | Ne yapar |
+| --- | --- |
+| `A` / `D` | Önceki / sonraki cümle |
+| `R` | Cümleyi baştan oynat |
+| `B` | Türkçe satırı bulanıklaştır |
+| `[` / `]` | Altyazıyı 0,1 saniye erkene al / geciktir |
+| `\` | Zaman ayarını sıfırla |
+| `Shift` + tık | 2–4 kelimelik kalıp seç |
+| `Esc` | Kelime kartını kapat |
+
+## Kurulum
+
+Chrome, Edge, Opera ve Opera GX'te çalışır.
+
+1. Bu sayfada **Code → Download ZIP** ile dosyaları indir ve klasöre çıkar.
+2. Tarayıcında uzantılar sayfasını aç: `chrome://extensions`, `edge://extensions` veya `opera://extensions`.
+3. **Geliştirici modu**'nu aç.
+4. **Paketlenmemiş öğe yükle**'ye bas ve içinde `manifest.json` olan `CiftSatir` klasörünü seç.
+5. Altyazılı bir video aç. Video önceden açıksa sayfayı yenile.
+
+Güncellemek için yeni ZIP'i indir, dosyaları aynı klasörün üzerine çıkar ve uzantılar sayfasında **Yenile**'ye bas.
+
+## Site
+
+**[ciftsatir.vercel.app](https://ciftsatir.vercel.app)** · Kayıt olmadan kullanabilirsin.
+
+<img src="tanitim/site-kitaplik.webp" width="100%" alt="ÇiftSatır kitaplığı: klasik kitap kapaklarından oluşan vitrin, arama, tür ve seviye süzgeçleri">
+
+**Kitaplık.** 1000 İngilizce klasik. Türe ve seviyeye göre süz veya kendi EPUB kitabını ekle.
+
+<img src="tanitim/site-okuma.webp" width="100%" alt="A Study in Scarlet okunurken wonder kelimesinin anlamları ve örnek cümleleri açık">
+
+**Okuma.** Kitapta bir kelimeye dokun; bütün anlamlarını, geçtiği cümleyi ve örneklerini gör.
+
+<table>
+<tr>
+<td width="50%"><img src="tanitim/site-sahneler.webp" alt="Ana sayfada kitaptan alınmış bir cümle ve Türkçesi"></td>
+<td width="50%"><img src="tanitim/site-dersler.webp" alt="Günün kelimeleri dersi, günlük seri ve ilerleme"></td>
+</tr>
+<tr>
+<td><b>Sahneler.</b> Klasiklerden tek cümlelik sahneler</td>
+<td><b>Dersler.</b> Günün kelimeleri, dinleme, eşleştirme, gramer ve seviye testi</td>
+</tr>
+</table>
+
+## Android uygulaması
+
+<img src="tanitim/android.webp" width="100%" alt="ÇiftSatır Android uygulamasından dört ekran: ana sayfa, kitaplık, kelime anlamı ve günün kelimeleri">
+
+20 kitap uygulamanın içinde gelir, diğerleri açtığında iner ve internetsiz okunur. Uygulama henüz genel indirmeye açık değildir.
+
+## Gizlilik
+
+- Hesap açmadan kullanabilirsin. Misafirken kaydettiğin kelimeler kendi tarayıcında kalır.
+- Hesaba geçersen yıldızladığın kelime, anlamı ve örnek cümlesi kaydedilir. İzlediğin videonun adresi ve başlığı gönderilmez.
+- Çeviri ve örnek cümle için kelime veya altyazı satırı Google Çeviri, MyMemory, Tatoeba, Wiktionary ve Pollinations gibi servislere gönderilir.
+
+Ayrıntılar: [Gizlilik sayfası](https://ciftsatir.vercel.app/gizlilik)
+
+## Bilinen sınırlar
+
+- Görüntüye gömülü veya resim olarak gelen altyazılar okunamaz.
+- Netflix'te yalnızca ekrana gelmiş satırlar okunur, altyazı dili İngilizce olmalıdır.
+- Çeviri ve örnek cümleler ücretsiz servislerden gelir. Servis yoğunken örnekler eksik kalabilir, çevirilerde hata olabilir.
+
+## Geliştirenler için
+
+Eklenti derleme gerektirmeyen JavaScript ile yazıldı (Manifest V3). Dosya yapısı, testler ve yeni site ekleme: [teknik belge](CiftSatir/README.md).
+
+---
+
+<sub>Ekran görüntülerindeki film: <a href="https://commons.wikimedia.org/wiki/File:Sintel_movie_4K.webm">Sintel</a>, © Blender Foundation, <a href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>. Görüntüler film oynarken eklentiyle alındı.</sub>
