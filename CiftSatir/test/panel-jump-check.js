@@ -10,11 +10,11 @@
 
 const fs = require('fs');
 const path = require('path');
-const { chromium } = require(path.resolve('C:\\Users\\fatih\\ceviri-projesi\\node_modules\\playwright-core'));
+const { chromium } = require('playwright-core');
 
 const root = path.resolve(process.argv[2] || path.join(__dirname, '..'));
 const shots = process.env.SHOTS || '';
-const EDGE = 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe';
+const EDGE = process.env.EDGE_PATH || 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe';
 const SCRIPTS = ['shared/constants.js', 'shared/stemmer.js', 'shared/messaging.js',
   'content/words.js', 'content/motion.js', 'content/panel.js', 'content/overlay.js'];
 

@@ -17,10 +17,10 @@
 
 const fs = require('fs');
 const path = require('path');
-const { chromium } = require(path.resolve('C:\\Users\\fatih\\ceviri-projesi\\node_modules\\playwright-core'));
+const { chromium } = require('playwright-core');
 
 const root = path.resolve(__dirname, '..');
-const EDGE = 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe';
+const EDGE = process.env.EDGE_PATH || 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe';
 const SCRIPT = fs.readFileSync(path.join(root, 'adaptors', 'network-capture.js'), 'utf8');
 
 let checks = 0;

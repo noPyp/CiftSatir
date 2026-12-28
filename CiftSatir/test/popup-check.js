@@ -13,10 +13,10 @@
 'use strict';
 
 const path = require('path');
-const { chromium } = require(path.resolve('C:\\Users\\fatih\\ceviri-projesi\\node_modules\\playwright-core'));
+const { chromium } = require('playwright-core');
 
 const root = path.resolve(__dirname, '..');
-const EDGE = 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe';
+const EDGE = process.env.EDGE_PATH || 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe';
 const POPUP_URL = 'file:///' + path.join(root, 'ui', 'popup.html').replace(/\\/g, '/');
 
 let checks = 0;

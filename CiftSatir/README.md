@@ -126,8 +126,9 @@ okunuyor mu, aynı `<video>` üzerinde başka videoya geçince eski satır silin
 mu, altyazı kapanınca satır temizleniyor mu. **Gerçek YouTube/Netflix hesabı ve
 DRM'li içerik bu testlerde yoktur**; o adım elle yapılmalıdır.
 
-Opera GX yerine Edge kullanır (aynı Chromium motoru); `playwright-core`
-`ceviri-projesi/node_modules` içinden alınır.
+Opera GX yerine Edge kullanır (aynı Chromium motoru). Önce bu klasörde
+`npm install` çalıştır. Edge başka bir yerdeyse yolunu `EDGE_PATH` ortam
+değişkeniyle ver.
 
 Site tarafı:
 

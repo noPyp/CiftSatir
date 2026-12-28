@@ -126,7 +126,9 @@ Ayrıntılar: [Gizlilik sayfası](https://ciftsatir.vercel.app/gizlilik)
 
 ## Açık kaynak
 
-Eklentinin bütün kodu bu depoda, [CiftSatir](CiftSatir) klasöründe. İnceleyebilir, [hata bildirebilir](https://github.com/noPyp/CiftSatir/issues) veya düzeltmeni pull request olarak gönderebilirsin.
+Eklentinin bütün kodu bu depoda, [CiftSatir](CiftSatir) klasöründe. İnceleyebilir, [hata bildirebilir](https://github.com/noPyp/CiftSatir/issues) veya düzeltmeni pull request olarak gönderebilirsin. Nasıl başlayacağın [katkı rehberinde](CONTRIBUTING.md) yazıyor.
+
+Proje işine yaradıysa sağ üstteki **☆ Star** düğmesine basman başkalarının da bulmasına yardım eder.
 
 Eklenti derleme gerektirmeyen JavaScript ile yazıldı (Manifest V3). Dosya yapısı, testler ve yeni site ekleme: [teknik belge](CiftSatir/README.md).
 
