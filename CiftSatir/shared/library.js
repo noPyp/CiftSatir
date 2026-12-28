@@ -50,9 +50,7 @@
       return null;
     }
 
-    const meanings = (Array.isArray(raw.meanings) ? raw.meanings : [])
-      .map((m) => String(m || '').trim())
-      .filter(Boolean);
+    const meanings = DS.stemmer.uniqueMeanings(raw.meanings);
 
     const examples = (Array.isArray(raw.examples) ? raw.examples : [])
       .map((item) => ({

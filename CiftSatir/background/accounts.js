@@ -63,8 +63,22 @@
     const view = await publish(data,pending);
     return {data,pending,view};
   }
+  // The site is unreachable (down, slow, no connection). A word must still be
+  // savable: guests write to the local library, and a signed-in user's change
+  // waits in the same queue that is delivered once the site answers again.
+  async function offline(expected, error) {
+    const view = await active();
+    if (expected !== undefined && expected !== (view?.id || null)) throw error;
+    return {
+      view,
+      pending: view ? await readQueue(view.id) : [],
+      data: view
+        ? {account:{id:view.id,username:view.name}, items:view.items.map(toRow)}
+        : {account:null, items:[]}
+    };
+  }
   async function change(word, item, expected) {
-    const {data,pending,view} = await session();
+    const {data,pending,view} = await session().catch(error => offline(expected,error));
     if (expected !== undefined && expected !== (view?.id || null))
       throw Error('Hesap değişti. Kelimeyi yeniden aç.');
     if (!view) {

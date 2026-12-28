@@ -66,6 +66,12 @@
             <span class="swatches" aria-hidden="true"><i></i><i></i><i></i></span><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>
           </button>
         </section>
+        <section class="card" aria-label="Kelimelerim">
+          <button class="row link-row" id="savedButton" type="button" aria-controls="savedWords">
+            <span class="symbol"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3.5 2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9-4.3-4.1 5.9-.8Z"/></svg></span>Kaydettiğim kelimeler
+            <span id="savedCount" class="row-value"></span><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>
+          </button>
+        </section>
         <div id="accountRow" hidden>
           <span id="accountName"></span>
           <button type="button" id="guestImport" hidden>Eski kelimeleri aktar</button>
@@ -95,13 +101,24 @@
               </div>
             </div>
             <div class="row">
-              <span class="row-label">Kelime vurgu rengi</span>
+              <span class="row-label">Kelimenin üstüne gelince</span>
               <div class="color-picks">
-                <label class="color-chip" title="İngilizce kelimenin üzerine gelince çıkan vurgu rengi">
-                  <span>Vurgu</span>
-                  <input id="hoverColorInput" type="color" value="#ffd23f" aria-label="Kelime üzerine gelme vurgu rengi" />
+                <label class="color-chip" title="Fareyle üstüne gelinen kelimenin yazı rengi">
+                  <span>Yazı</span>
+                  <input id="hoverTextColorInput" type="color" value="#ffffff" aria-label="Üstüne gelinen kelimenin yazı rengi" />
+                </label>
+                <label class="color-chip" title="Fareyle üstüne gelinen kelimenin arkasındaki kutunun rengi">
+                  <span>Kutu</span>
+                  <input id="hoverColorInput" type="color" value="#ffd23f" aria-label="Üstüne gelinen kelimenin arkasındaki kutunun rengi" />
                 </label>
               </div>
+            </div>
+            <div class="row row-column">
+              <div class="row-top">
+                <span class="row-label">Kutu belirginliği</span>
+                <span id="hoverOpacityValue" class="row-value">35%</span>
+              </div>
+              <input id="hoverOpacityRange" class="range" type="range" min="0" max="100" step="5" value="35" aria-label="Kelimenin arkasındaki kutunun belirginliği" />
             </div>
             <div class="row row-column">
               <div class="row-top">
@@ -124,6 +141,13 @@
               <button id="resetStyleButton" class="btn btn-small btn-ghost" type="button">Görünümü sıfırla</button>
             </div>
           </div>
+      </section>
+      <section id="savedWords" hidden>
+        <div class="page-title">
+          <button class="back" type="button" aria-label="Geri"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5m6 6-6-6 6-6"/></svg></button>
+          <h2>Kaydettiğim kelimeler</h2>
+        </div>
+        <div class="card"><ul id="savedList" class="saved-list"></ul></div>
       </section>
       <section id="helpBody" hidden>
         <div class="page-title">

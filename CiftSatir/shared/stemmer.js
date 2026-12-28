@@ -36,8 +36,12 @@
   // before -s -> "studie").
   const SUFFIX_RULES = [
     { re: /(ies)$/, to: 'y', minBase: 5 },
-    { re: /(es)$/, to: '', minBase: 5 },
-    { re: /(s)$/, to: '', minBase: 4 },
+    // Only these endings add "-es"; "cakes" and "planes" are "-s" on a word
+    // that already ends in "e".
+    { re: /(?<=ss|x|zz|ch|sh|o)(es)$/, to: '', minBase: 5, plural: true },
+    { re: /(?<!s)(s)$/, to: '', minBase: 4, plural: true },
+    // "buses" -> "bus" ("horses" -> "horse" is already covered above).
+    { re: /(?<=[^s]s|[^z]z)(es)$/, to: '', minBase: 5, plural: true },
     { re: /(ing)$/, to: '', minBase: 6 },
     { re: /(ed)$/, to: '', minBase: 5 },
     { re: /(ly)$/, to: '', minBase: 5 }
@@ -68,6 +72,12 @@
 
     if (rule.to !== '') {
       // "studies" -> "study": the replacement is already the answer.
+      return [plain];
+    }
+
+    // A plural never drops a silent "e". Offering one made "cars" match a saved
+    // "care", so starring one word overwrote or removed the other.
+    if (rule.plural) {
       return [plain];
     }
 
@@ -123,7 +133,20 @@
     return stemsFor(word)[0] || normalizeForLookup(word);
   }
 
+  // Two dictionaries often give the same meaning with different capitals
+  // ("isteksiz", "İsteksiz"); the first spelling is kept.
+  function uniqueMeanings(list) {
+    const seen = new Set();
+    return (Array.isArray(list) ? list : [])
+      .map((item) => String(item || '').trim())
+      .filter((item) => {
+        const key = item.toLocaleLowerCase('tr');
+        return item && !seen.has(key) && seen.add(key);
+      });
+  }
+
   DS.stemmer = {
+    uniqueMeanings: uniqueMeanings,
     normalizeForLookup: normalizeForLookup,
     stemsFor: stemsFor,
     stem: stem

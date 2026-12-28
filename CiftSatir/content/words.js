@@ -9,10 +9,16 @@
   // span, so the hover box hugs the word itself.
   const TOKEN_RE = /^([^\p{L}\p{N}]*)([\p{L}\p{N}][\p{L}\p{N}'’\-]*)?([^\p{L}\p{N}]*)$/u;
 
+  // Subtitles often join words without a space: "wait...what", "well—you",
+  // "and/or". Such a run is cut at the joining punctuation so that each word
+  // stays clickable. Single dots are left alone ("U.S.", "3.5").
+  const JOINER_RE = /(\.{2,}|-{2,}|[…—–\/?!,;:"“”()\[\]]+)/;
+
   function tokenize(text) {
     const parts = [];
     const raw = String(text == null ? '' : text);
-    const tokens = raw.split(/(\s+)/);
+    const tokens = raw.split(/(\s+)/).flatMap((token) =>
+      (/^\s*$/.test(token) || TOKEN_RE.test(token) ? token : token.split(JOINER_RE)));
 
     for (const token of tokens) {
       if (!token) {

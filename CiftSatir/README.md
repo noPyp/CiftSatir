@@ -1,4 +1,4 @@
-﻿# ÇiftSatır
+# ÇiftSatır
 
 İngilizce öğrenmek için **çift altyazı** tarayıcı eklentisi.
 Üstte İngilizce cümle, altında Türkçe çevirisi. İngilizce kelimelere tıklayınca
@@ -17,6 +17,26 @@ Hedef tarayıcı: **Opera GX** (Chromium tabanlı, Manifest V3).
 4. Kod değiştirdikçe eklenti kartındaki **Yenile** düğmesine bas ve sekmeyi yenile.
 
 ÇiftSatır kısayolu https://ciftsatir.vercel.app/#anasayfa adresini açar.
+
+## Kelimenin üstüne gelince (1.9.0)
+
+Popup → Görünüm ve renkler: fareyle üstüne gelinen kelimenin yazı rengi, arkasındaki kutunun rengi ve belirginliği (0 = kutu yok) seçilir. Ayarlar: `hoverTextColor`, `hoverColor`, `hoverOpacity`.
+
+## Hareketler (1.8.0)
+
+- Tıklanan kelime altyazıdan kartın başlığına uçar, kart o kelimeden açılır; kapanırken kısa bir geçişle kaybolur.
+- Altyazı satırları birden belirmek yerine yumuşakça gelir. Örnek cümleler beklenirken iskelet, gelince sırayla görünür.
+- Yıldızlama, dinleme ve popup sayfaları da aynı hareket dilini kullanır. Kod: `content/motion.js`.
+- Sistemde "hareketi azalt" açıksa hiçbiri çalışmaz. Test: `test/motion-check.js`.
+
+## Küçük pencerede izleme (1.7.0)
+
+- Kelime kartı açıldığı yerde kalır: anlam, Türkçe satır ve 5 örnek cümle sonradan gelse de kart yukarı kaymaz. Cümleler kartın içinde kaydırılır.
+- Küçük pencerede kart daralır, ▶ (videoyu sürdür) düğmesi üste taşınır. Video başka yolla oynatılırsa kart kapanır.
+- Örnek cümlelerin ve geçtiği cümlenin yanındaki 🔊 cümleyi okur.
+- Popup'taki "Kaydettiğim kelimeler" son 100 kelimeyi gösterir.
+- Site yanıt vermezken de kelime yıldızlanabilir; hesaptaki değişiklik sıraya alınır, site açılınca gönderilir.
+- Testler: `test/panel-jump-check.js`, `test/small-window-check.js`, `test/fixes-check.js`.
 
 ## Misafir olarak çalışma (1.6.1)
 
@@ -47,7 +67,7 @@ profiline erişen başkaları da bu listeyi görebilir.
 Tarayıcı gerektirmeyen betikler:
 
 ```powershell
-cd C:\Users\fatih\CiftSatir
+cd CiftSatir
 
 node test/parser-check.js          # SRT/VTT ayrıştırma, cue araması, kök bulma
 node test/worker-check.js          # sağlayıcı zinciri, devre kesici, çökmüş API senaryosu

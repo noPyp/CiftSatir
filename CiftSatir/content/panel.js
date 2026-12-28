@@ -4,12 +4,19 @@
   const DS = (global.DualSub = global.DualSub || {});
   const { PANEL_CLASS } = DS.constants;
 
+  // Fixed card size, in px: tall enough to read, never taller than the window.
+  const CARD_HEIGHT = 380;
+  const CARD_MIN_HEIGHT = 320;
+  // Below this height the card drops its footer and tightens its spacing.
+  const COMPACT_BELOW = 340;
+
   // The word panel. It mirrors the learning site's word analysis card:
   // word + part of speech + IPA, Turkish meaning(s), the real subtitle line the
   // word came from, American/British pronunciation, starring, and five example
   // sentences with translations.
 
-  function speak(text, lang) {
+  // `button` shows a small pulse for as long as the voice is talking.
+  function speak(text, lang, button) {
     const phrase = String(text || '').trim();
     if (!global.speechSynthesis || !phrase) {
       return false;
@@ -31,11 +38,38 @@
         utterance.voice = match;
       }
 
+      if (button) {
+        const talking = (on) => () => button.classList.toggle('is-speaking', on);
+        utterance.onstart = talking(true);
+        utterance.onend = talking(false);
+        utterance.onerror = talking(false);
+      }
+
       global.speechSynthesis.speak(utterance);
       return true;
     } catch (error) {
       return false;
     }
+  }
+
+  // Players toggle playback or fullscreen on clicks that bubble up to them.
+  function keepFromPlayer(element) {
+    const stop = (event) => event.stopPropagation();
+    ['click', 'dblclick', 'mousedown', 'mouseup', 'pointerdown', 'pointerup'].forEach((name) =>
+      element.addEventListener(name, stop));
+    ['touchstart', 'touchend'].forEach((name) =>
+      element.addEventListener(name, stop, { passive: true }));
+  }
+
+  function sayButton(text) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'dualsub-panel-btn dualsub-say-btn';
+    button.title = 'Cümleyi dinle';
+    button.setAttribute('aria-label', 'Cümleyi dinle');
+    button.textContent = '🔊';
+    button.addEventListener('click', () => speak(text(), 'en-US', button));
+    return button;
   }
 
   function createPanel() {
@@ -51,6 +85,7 @@
       '    <span class="dualsub-panel-ipa"></span>',
       '  </div>',
       '  <div class="dualsub-panel-actions">',
+      '    <button type="button" class="dualsub-panel-btn dualsub-play-btn dualsub-play-mini" title="Videoyu sürdür" aria-label="Videoyu sürdür">▶</button>',
       '    <button type="button" class="dualsub-panel-btn dualsub-us-btn" title="Amerikan telaffuzu" aria-label="Amerikan telaffuzu">US</button>',
       '    <button type="button" class="dualsub-panel-btn dualsub-uk-btn" title="İngiliz telaffuzu" aria-label="İngiliz telaffuzu">UK</button>',
       '    <button type="button" class="dualsub-panel-btn dualsub-star-btn" title="Kelimeyi kütüphaneye kaydet" aria-pressed="false">☆</button>',
@@ -81,6 +116,24 @@
 
     const find = (selector) => panel.querySelector(selector);
 
+    keepFromPlayer(panel);
+    // A mouse click must not leave focus on a card button: the next Space would
+    // press it again (removing a star) instead of resuming the video.
+    panel.addEventListener('mousedown', (event) => {
+      if (event.target.closest('button')) {
+        event.preventDefault();
+      }
+    });
+    // Space and Enter press the focused card button; the player must not also
+    // read them as play/pause. Escape still has to reach the page listener.
+    panel.addEventListener('keydown', (event) => {
+      if (event.key === ' ' || event.key === 'Enter') {
+        event.stopPropagation();
+      }
+    });
+    find('.dualsub-panel-context-label').appendChild(
+      sayButton(() => find('.dualsub-panel-context-en').textContent));
+
     return {
       el: panel,
       wordEl: find('.dualsub-panel-word'),
@@ -97,7 +150,7 @@
       starBtn: find('.dualsub-star-btn'),
       usBtn: find('.dualsub-us-btn'),
       ukBtn: find('.dualsub-uk-btn'),
-      playBtn: find('.dualsub-play-btn'),
+      playBtns: panel.querySelectorAll('.dualsub-play-btn'),
       closeBtn: find('.dualsub-close-btn')
     };
   }
@@ -116,9 +169,11 @@
     const list = document.createElement('ol');
     list.className = 'dualsub-sentence-list';
 
-    for (const sentence of sentences) {
+    for (const [index, sentence] of sentences.entries()) {
       const item = document.createElement('li');
       item.className = 'dualsub-sentence';
+      // The sentences arrive one after another; see styles.css.
+      item.style.setProperty('--dualsub-order', index);
 
       const en = document.createElement('div');
       en.className = 'dualsub-sentence-en';
@@ -130,6 +185,7 @@
 
       item.appendChild(en);
       item.appendChild(tr);
+      item.appendChild(sayButton(() => sentence.en || ''));
 
       if (sentence.level) {
         const level = document.createElement('span');
@@ -176,6 +232,12 @@
       loading.className = 'dualsub-sentence-loading';
       loading.textContent = message || 'Örnek cümleler hazırlanıyor…';
       panel.sentencesBody.appendChild(loading);
+      for (let i = 0; i < 4; i += 1) {
+        const row = document.createElement('div');
+        row.className = 'dualsub-skeleton';
+        row.setAttribute('aria-hidden', 'true');
+        panel.sentencesBody.appendChild(row);
+      }
     }
 
     function showSentenceFailure(message, canRetry) {
@@ -230,7 +292,6 @@
               note.textContent = warning;
               panel.sentencesBody.appendChild(note);
             }
-            position();
             return;
           }
 
@@ -241,7 +302,6 @@
             ? 'Arka plan servisine ulaşılamadı: ' + transport
             : (warning || reason || 'Örnek cümleler şu an alınamadı. Ücretsiz kaynaklar yanıt vermiyor olabilir.');
           showSentenceFailure(message, true);
-          position();
         })
         .catch((error) => {
           if (token !== state.sentencesToken || state.word !== word) {
@@ -259,7 +319,38 @@
         });
     }
 
-    function show(word, anchorRect, source) {
+    function setMeaning(text, className) {
+      const changed = panel.meaningEl.textContent !== text;
+      panel.meaningEl.textContent = text;
+      panel.meaningEl.className = 'dualsub-panel-meaning' + (className || '');
+      if (changed) {
+        DS.motion.reveal(panel.meaningEl);
+      }
+    }
+
+    // The card opens out of the clicked word, and the word flies to the title.
+    // Boxes come from layout values, not from getBoundingClientRect: the card is
+    // already scaling at this point and would report a moving target.
+    function openFrom(wordRect) {
+      if (!wordRect || !wordRect.width) {
+        panel.el.style.transformOrigin = '';
+        return;
+      }
+      const left = parseFloat(panel.el.style.left) - panel.el.offsetWidth / 2;
+      const top = global.innerHeight - parseFloat(panel.el.style.bottom) - panel.el.offsetHeight;
+      panel.el.style.transformOrigin = (wordRect.left + wordRect.width / 2 - left) + 'px ' +
+        (wordRect.top + wordRect.height / 2 - top) + 'px';
+
+      const target = { left: left + panel.el.clientLeft, top: top + panel.el.clientTop, height: panel.wordEl.offsetHeight,
+        host: panel.el.parentElement };
+      for (let el = panel.wordEl; el && el !== panel.el; el = el.offsetParent) {
+        target.left += el.offsetLeft;
+        target.top += el.offsetTop;
+      }
+      DS.motion.fly(wordRect, panel.wordEl, target);
+    }
+
+    function show(word, anchorRect, source, wordRect) {
       state.word = word;
       state.sentences = [];
       state.sentencesLoaded = false;
@@ -290,6 +381,8 @@
       panel.el.classList.remove('is-hidden');
       setSentencesLoading();
       position(anchorRect);
+      panel.el.scrollTop = 0;
+      openFrom(wordRect);
 
       Promise.resolve()
         .then(() => (handlers.lookup ? handlers.lookup(word, source && source.sentence) : null))
@@ -299,14 +392,13 @@
           }
 
           if (result && !result.error) {
-            const meanings = (result.meanings || []).filter(Boolean);
-            panel.meaningEl.textContent = meanings.length
-              ? meanings.join(' · ')
-              : 'Anlam bulunamadı.';
-            panel.meaningEl.className = 'dualsub-panel-meaning' +
-              (meanings.length ? '' : ' is-empty');
+            const meanings = DS.stemmer.uniqueMeanings(result.meanings);
+            setMeaning(meanings.length ? meanings.join(' · ') : 'Anlam bulunamadı.',
+              meanings.length ? '' : ' is-empty');
             panel.posEl.textContent = result.partOfSpeech || '';
             panel.ipaEl.textContent = result.ipa || '';
+            DS.motion.reveal(panel.posEl.parentElement, 60);
+            DS.motion.reveal(panel.ipaEl, 60);
             panel.sourceEl.textContent = result.matchedForm
               ? '(' + result.matchedForm + ' kökünden)'
               : '';
@@ -341,8 +433,7 @@
             }
             if (Array.isArray(refined.meanings) && refined.meanings.length) {
               state.aiDone = true;
-              panel.meaningEl.textContent = refined.meanings.join(' · ');
-              panel.meaningEl.className = 'dualsub-panel-meaning';
+              setMeaning(DS.stemmer.uniqueMeanings(refined.meanings).join(' · '));
               if (refined.partOfSpeech && !panel.posEl.textContent) {
                 panel.posEl.textContent = refined.partOfSpeech;
               }
@@ -375,31 +466,59 @@
       state.word = null;
       state.sentencesToken += 1;
       panel.el.classList.add('is-hidden');
+      if (handlers.onHide) {
+        handlers.onHide();
+      }
     }
 
+    // The card is placed from the subtitle block's rectangle only. It used to
+    // fall back to its own rectangle when the sentences arrived, which moved it
+    // up by its full height. The height is also reserved when the card opens, so
+    // late content (five sentences, a refined meaning) fills the card and
+    // scrolls inside it instead of pushing the word away from the reader.
     function position(anchorRect) {
-      const rect = anchorRect || panel.el.getBoundingClientRect();
-      if (!rect || !rect.width) {
+      if (!anchorRect || !anchorRect.width) {
         return;
       }
 
-      panel.el.style.left = rect.left + rect.width / 2 + 'px';
       const gap = 8;
-      panel.el.style.bottom = (global.innerHeight - rect.top + gap) + 'px';
-      panel.el.style.maxHeight = Math.max(160, rect.top - gap - 8) + 'px';
+      const margin = 8;
+      const viewportHeight = global.innerHeight;
+      const viewportWidth = global.innerWidth;
+      const available = Math.max(0, viewportHeight - margin * 2);
+      const above = anchorRect.top - gap - margin;
+
+      // Small windows leave little room above the subtitle. Rather than a card
+      // that is cut off at the top, let it cover the subtitle that was clicked.
+      const height = Math.min(CARD_HEIGHT, available, Math.max(above, CARD_MIN_HEIGHT));
+      const bottom = Math.max(margin, Math.min(
+        viewportHeight - anchorRect.top + gap,
+        viewportHeight - margin - height
+      ));
+
+      panel.el.classList.toggle('is-compact', height < COMPACT_BELOW);
+      panel.el.style.height = height + 'px';
+      panel.el.style.bottom = bottom + 'px';
+
+      const half = panel.el.offsetWidth / 2;
+      const center = anchorRect.left + anchorRect.width / 2;
+      panel.el.style.left = Math.max(
+        half + margin,
+        Math.min(center, viewportWidth - half - margin)
+      ) + 'px';
     }
 
     panel.closeBtn.addEventListener('click', hide);
 
     panel.usBtn.addEventListener('click', () => {
       if (state.word) {
-        speak(state.word, 'en-US');
+        speak(state.word, 'en-US', panel.usBtn);
       }
     });
 
     panel.ukBtn.addEventListener('click', () => {
       if (state.word) {
-        speak(state.word, 'en-GB');
+        speak(state.word, 'en-GB', panel.ukBtn);
       }
     });
 
@@ -409,12 +528,12 @@
       }
     });
 
-    panel.playBtn.addEventListener('click', () => {
+    panel.playBtns.forEach((button) => button.addEventListener('click', () => {
       hide();
       if (handlers.onPlay) {
         handlers.onPlay();
       }
-    });
+    }));
 
     panel.starBtn.addEventListener('click', () => {
       const word = state.word;
@@ -425,6 +544,9 @@
       const next = !state.starred;
       const starToken = state.lookupToken;
       setStarred(next);
+      if (next) {
+        DS.motion.burst(panel.starBtn);
+      }
 
       if (handlers.setStarred) {
         panel.starBtn.disabled=true;
@@ -456,6 +578,7 @@
   DS.panel = {
     createPanel: createPanel,
     attachPanel: attachPanel,
+    keepFromPlayer: keepFromPlayer,
     speak: speak,
     renderSentences: renderSentences
   };

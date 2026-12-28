@@ -66,6 +66,8 @@ importScripts(
       enColor: '#faf9f5',
       trColor: '#fff0b8',
       hoverColor: '#ffd23f',
+      hoverTextColor: '#ffffff',
+      hoverOpacity: 35,
       bgOpacity: 58,
       textShadow: 'soft',
       hideNativeSubtitles: true,
