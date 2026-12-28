@@ -1,3 +1,5 @@
+<p align="right"><a href="README.en.md">English</a></p>
+
 <h1 align="center">ÇiftSatır</h1>
 
 <p align="center">İzlediğin videoda İngilizce altyazı üstte, Türkçesi altta.<br>Bilmediğin kelimeye tıkla: video durur, anlamı ve örnek cümleleri açılır.</p>
