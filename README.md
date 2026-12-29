@@ -40,7 +40,7 @@ Kartta kelimenin Türkçesi, türü, okunuşu, o an geçtiği cümle ve çeviril
 
 ### Ayarlar bir tık uzakta
 
-<img src="tanitim/ayar-penceresi.webp" width="100%" alt="Arkada film açıkken ÇiftSatır ayar penceresi: İngilizce ve Türkçe satır anahtarları, yazı boyutu, konum ve renkler">
+<img src="tanitim/ayar-penceresi.webp" width="100%" alt="Arkada film açıkken ÇiftSatır ayar menüsü: İngilizce ve Türkçe satır anahtarları, yazı boyutu, konum ve renkler">
 
 - İngilizce ve Türkçe satırı ayrı ayrı açıp kapatabilirsin.
 - Türkçeyi bulanıklaştırıp önce kendin tahmin edebilirsin.
