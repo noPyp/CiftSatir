@@ -2,7 +2,7 @@
   'use strict';
 
   const DS = (global.DualSub = global.DualSub || {});
-  const { PANEL_CLASS } = DS.constants;
+  const { PANEL_CLASS, SENTENCE_COUNT } = DS.constants;
 
   // Fixed card size, in px: tall enough to read, never taller than the window.
   const CARD_HEIGHT = 380;
@@ -12,7 +12,7 @@
 
   // The word panel. It mirrors the learning site's word analysis card:
   // word + part of speech + IPA, Turkish meaning(s), the real subtitle line the
-  // word came from, American/British pronunciation, starring, and five example
+  // word came from, American/British pronunciation, starring, and three example
   // sentences with translations.
 
   // `button` shows a small pulse for as long as the voice is talking.
@@ -104,7 +104,7 @@
       '</div>',
       '<div class="dualsub-panel-sentences">',
       '  <div class="dualsub-panel-sentences-head">',
-      '    <span>5 örnek cümle</span>',
+      '    <span>' + SENTENCE_COUNT + ' örnek cümle</span>',
       '    <button type="button" class="dualsub-panel-btn dualsub-refresh-btn" title="Yeni cümleler getir">↻ Yeni</button>',
       '  </div>',
       '  <div class="dualsub-panel-sentences-body"></div>',
@@ -197,7 +197,7 @@
       list.appendChild(item);
     }
 
-    if (sentences.length < 5) {
+    if (sentences.length < SENTENCE_COUNT) {
       const note = document.createElement('div');
       note.className = 'dualsub-sentence-note';
       note.textContent = 'Yalnızca ' + sentences.length + ' cümle doğrulanabildi.';
@@ -232,7 +232,7 @@
       loading.className = 'dualsub-sentence-loading';
       loading.textContent = message || 'Örnek cümleler hazırlanıyor…';
       panel.sentencesBody.appendChild(loading);
-      for (let i = 0; i < 4; i += 1) {
+      for (let i = 0; i < SENTENCE_COUNT; i += 1) {
         const row = document.createElement('div');
         row.className = 'dualsub-skeleton';
         row.setAttribute('aria-hidden', 'true');
@@ -455,7 +455,7 @@
           .catch(() => {});
       }
 
-      // Five sentences load immediately: they are the main learning content of
+      // The sentences load immediately: they are the main learning content of
       // this panel. The worker rotates them, so reopening a word shows new ones.
       loadSentences();
 
@@ -474,7 +474,7 @@
     // The card is placed from the subtitle block's rectangle only. It used to
     // fall back to its own rectangle when the sentences arrived, which moved it
     // up by its full height. The height is also reserved when the card opens, so
-    // late content (five sentences, a refined meaning) fills the card and
+    // late content (the sentences, a refined meaning) fills the card and
     // scrolls inside it instead of pushing the word away from the reader.
     function position(anchorRect) {
       if (!anchorRect || !anchorRect.width) {

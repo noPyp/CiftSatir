@@ -3,7 +3,7 @@
 İngilizce öğrenmek için **çift altyazı** tarayıcı eklentisi.
 Üstte İngilizce cümle, altında Türkçe çevirisi. İngilizce kelimelere tıklayınca
 video durur ve kelime paneli açılır: anlam, kelime türü, US/UK telaffuz, kelimenin
-geçtiği gerçek altyazı cümlesi ve 5 örnek cümle. Beğendiğin kelimeleri **☆** ile
+geçtiği gerçek altyazı cümlesi ve 3 örnek cümle. Beğendiğin kelimeleri **☆** ile
 kaydedersin; kaydedilenler hem eklentide hem öğrenme sitesinde aynı kütüphanede
 görünür.
 
@@ -22,6 +22,10 @@ Hedef tarayıcı: **Opera GX** (Chromium tabanlı, Manifest V3).
 
 Ayar menüsü videonun üstündeki ÇiftSatır logosundan açılır (YouTube'da oynatıcının alt çubuğunda, diğer sitelerde videonun sol üst köşesinde). Tarayıcı çubuğundaki eklenti simgesi yalnızca ÇiftSatır sitesini açar. Kod: `content/player-menu.js`; menünün kendisi `ui/popup.html`.
 
+## Altyazının yeri
+
+Altyazıyı videoda tutup istediğin yere sürükle. Yeri kaydedilir; tam ekranda, pencere boyutu değişince ve sonraki videolarda aynı kalır. Menüdeki Alt / Orta / Üst düğmeleri hazır konumlara döndürür. Ayarlar: `position: 'custom'`, `posX`, `posY` (görüntüye göre 0–1). Test: `test/drag-check.js`.
+
 ## Kelimenin üstüne gelince (1.9.0)
 
 Menü → Görünüm ve renkler: fareyle üstüne gelinen kelimenin yazı rengi, arkasındaki kutunun rengi ve belirginliği (0 = kutu yok) seçilir. Ayarlar: `hoverTextColor`, `hoverColor`, `hoverOpacity`.
@@ -35,7 +39,7 @@ Menü → Görünüm ve renkler: fareyle üstüne gelinen kelimenin yazı rengi,
 
 ## Küçük pencerede izleme (1.7.0)
 
-- Kelime kartı açıldığı yerde kalır: anlam, Türkçe satır ve 5 örnek cümle sonradan gelse de kart yukarı kaymaz. Cümleler kartın içinde kaydırılır.
+- Kelime kartı açıldığı yerde kalır: anlam, Türkçe satır ve 3 örnek cümle sonradan gelse de kart yukarı kaymaz. Cümleler kartın içinde kaydırılır.
 - Küçük pencerede kart daralır, ▶ (videoyu sürdür) düğmesi üste taşınır. Video başka yolla oynatılırsa kart kapanır.
 - Örnek cümlelerin ve geçtiği cümlenin yanındaki 🔊 cümleyi okur.
 - Menüdeki "Kaydettiğim kelimeler" son 100 kelimeyi gösterir.
@@ -62,9 +66,9 @@ profiline erişen başkaları da bu listeyi görebilir.
 | Diğer HTML5 | `<track>` / TextTrack okuyucu; oynatıcı `.vtt`/`.srt` dosyasını ağdan çekiyorsa yakalanır; olmayan sitelerde sürükle-bırak |
 | TR altyazı | Varsa doğrudan kullanılır; yoksa İngilizce satırlar ücretsiz çeviriyle üretilir |
 | Kelime | Tıklayınca video durur, panel açılır; `▶ Videoyu sürdür` ile devam eder |
-| 5 cümle | Anahtarsız ücretsiz kaynaklardan; aynı kelime tekrar açılınca yeni cümleler önceliklendirilir |
+| 3 cümle | Anahtarsız ücretsiz kaynaklardan; aynı kelime tekrar açılınca yeni cümleler önceliklendirilir |
 | Yıldız | Kelime, anlam, tür, örnekler, altyazı cümlesi ve tarih ortak kütüphaneye yazılır |
-| Ayar menüsü (oynatıcıda) | Ana anahtar, EN/TR, boyut, konum, gerçek kelime sayısı, site/kütüphane kısayolu, teşhis |
+| Ayar menüsü (oynatıcıda) | Ana anahtar, EN/TR, boyut, konum (sürükleyerek de), gerçek kelime sayısı, site/kütüphane kısayolu, teşhis |
 
 ## Test
 
@@ -177,7 +181,7 @@ content/
   content.js          Video yaşam döngüsü, ayarlar, tıklama, otomatik TR çeviri
   overlay.js          Çift satır overlay + konum/boyut + tam ekran
   words.js            İngilizce satırı tıklanabilir kelime <span>'lerine böler
-  panel.js            Kelime paneli: anlam, IPA, US/UK ses, 5 cümle, yıldız
+  panel.js            Kelime paneli: anlam, IPA, US/UK ses, 3 cümle, yıldız
   capture-bridge.js   MAIN world → ISOLATED world köprüsü
   site-bridge.js      Öğrenme sitesiyle ortak kütüphane köprüsü
 adaptors/
@@ -313,7 +317,7 @@ Anahtar gerekmez.
 | İş | Sıra |
 |---|---|
 | Türkçe anlam | Google gtx → MyMemory → ücretsiz AI |
-| 5 örnek cümle | Pollinations (ücretsiz AI) → Tatoeba → ikinci AI denemesi |
+| 3 örnek cümle | Tatoeba (insan çevirisi) → ücretsiz AI ve Google çevirili Tatoeba → daha önce gösterilenler |
 | Altyazı satırı (TR track yoksa) | Google gtx → MyMemory |
 | İngilizce sözlük | Wiktionary + Free Dictionary API (paralel) |
 | US/UK telaffuz | Tarayıcının `speechSynthesis` sesi |
@@ -322,7 +326,7 @@ Anahtar gerekmez.
   bir API her kelimede 2,5 sn bekletmez.
 - **Önbellek:** Anlamlar ve cümleler IndexedDB'de tutulur; aynı kelime ikinci kez
   açıldığında ağa çıkılmaz.
-- **Tekrar önleme:** 5 cümle için daha önce gösterilenler kaydedilir, yeni istekte
+- **Tekrar önleme:** 3 cümle için daha önce gösterilenler kaydedilir, yeni istekte
   önce görülmemiş cümleler seçilir. Yeterli yeni cümle yoksa arayüz bunu söyler,
   sessizce aynı cümleleri "yeni" diye göstermez.
 - **Claude (isteğe bağlı):** Anahtar girilirse yalnızca cümle üretiminde yedek
@@ -345,7 +349,7 @@ Misafir kelimeleri bu tarayıcıda kalır. Eski kelimeleri aktar düğmesi onay 
 ```
 activeTab, scripting, storage
 ciftsatir.vercel.app, translate.googleapis.com, api.mymemory.translated.net, text.pollinations.ai,
-tatoeba.org, api.dictionaryapi.dev, *.wiktionary.org, api.anthropic.com,
+tatoeba.org, api.tatoeba.org, api.dictionaryapi.dev, *.wiktionary.org, api.anthropic.com,
 ```
 
 `scripting` yalnızca, eklenti yüklenmeden önce açılmış bir sekmeye içerik betiğini
@@ -376,7 +380,7 @@ ağ izni değildir. `tabs` izni istenmez.
 - **Free Dictionary API** zaman zaman 530 / zaman aşımı veriyor (25 Ekim 2026
   kontrolünde 200 döndü). IPA boş kalırsa Wiktionary ve devre kesici devreye girer;
   diğer özellikler etkilenmez.
-- **5 cümle:** AI cümleleri dil bilgisi açısından kontrol edilmez; kaynak
+- **3 cümle:** AI cümleleri dil bilgisi açısından kontrol edilmez; kaynak
   doğrulanamıyorsa arayüz `partial` uyarısı gösterir, gizlemez.
 - **Telaffuz:** İşletim sisteminde US/UK sesi yoksa tarayıcı aynı sesi kullanabilir;
   sesin gerçekten aksanlı olması işletim sistemine bağlıdır.
@@ -387,7 +391,7 @@ ağ izni değildir. `tabs` izni istenmez.
 ## Durum
 
 Tamamlanan: ayrıştırıcılar, cue modeli, çift satır overlay, kelime tıklama + panel,
-5 cümle + tekrar önleme, US/UK telaffuz, yıldızlama, ortak kütüphane + köprü,
+3 cümle + tekrar önleme, US/UK telaffuz, yıldızlama, ortak kütüphane + köprü,
 yeni popup, YouTube (track + DOM) ve Netflix adaptörleri, İngilizce-only video için
 otomatik TR satırı, izin daraltması, eksik içerik betiğini kendine enjekte eden
 popup ve yerel ÇiftSatır bağlantısı.

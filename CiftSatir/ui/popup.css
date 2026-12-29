@@ -133,6 +133,7 @@ input:checked + .switch .knob {
   border: 1px solid #ffffff26;
   border-radius: 6px;
 }
+.placement-hint { margin: 0; padding: 0 0 10px 35px; color: var(--muted); font-size: 12px; }
 .preview[data-position=top] { align-items: start; }
 .preview[data-position=top] .preview-label { top: auto; bottom: 9px; }
 .preview[data-position=middle] { align-items: center; }

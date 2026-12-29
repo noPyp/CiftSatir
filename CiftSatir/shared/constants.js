@@ -14,6 +14,9 @@
     EN: 'en',
     TR: 'tr',
 
+    // Example sentences shown per word.
+    SENTENCE_COUNT: 3,
+
     // Timing
     MIN_CUE_DURATION: 0.05,
 

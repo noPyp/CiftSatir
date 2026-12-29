@@ -25,6 +25,20 @@
   pointer-events: none;
 }
 
+/* The lines can be held and dragged anywhere on the video. */
+.dualsub-layer .dualsub-line {
+  pointer-events: auto;
+  cursor: grab;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.dualsub-layer.is-dragging,
+.dualsub-layer.is-dragging * {
+  cursor: grabbing;
+}
+
 .dualsub-layer.is-hidden {
   display: none;
 }

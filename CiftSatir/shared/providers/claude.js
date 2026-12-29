@@ -190,8 +190,8 @@
   }
 
   // Sentences are graded easy -> hard so the word is met in rising difficulty,
-  // which is what makes a five-sentence set useful for learning rather than
-  // five interchangeable examples.
+  // which is what makes the set useful for learning rather than a list of
+  // interchangeable examples.
   async function sentences(word, contextSentence) {
     const key = await getApiKey();
     if (!key) {
@@ -204,8 +204,8 @@
       ? ' Kelime şu bağlamda geçiyor: "' + contextSentence + '". İlk cümle bu kullanımla uyumlu olsun.'
       : '';
 
-    const prompt = 'İngilizce "' + word + '" kelimesi için tam 5 örnek cümle yaz.' + context +
-      ' Cümleler kolaydan zora sıralı olsun: 1. cümle çok basit (A2), 5. cümle ileri seviye (C1). ' +
+    const prompt = 'İngilizce "' + word + '" kelimesi için tam ' + DS.constants.SENTENCE_COUNT + ' örnek cümle yaz.' + context +
+      ' Cümleler kolaydan zora sıralı olsun: ilk cümle çok basit (A2), son cümle ileri seviye (C1). ' +
       'Her cümlenin Türkçe çevirisini de ver. Her cümlede o kelime geçsin. ' +
       'level alanına o cümlenin CEFR seviyesini yaz.';
 

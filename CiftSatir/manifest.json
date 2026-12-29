@@ -3,7 +3,7 @@
   "name": "ÇiftSatır",
   "short_name": "ÇiftSatır",
   "version": "1.9.0",
-  "description": "İngilizce öğrenmek için çift altyazı: üstte İngilizce, altta Türkçe. Kelimeye tıkla, anlamını ve 5 örnek cümleyi gör.",
+  "description": "İngilizce öğrenmek için çift altyazı: üstte İngilizce, altta Türkçe. Kelimeye tıkla, anlamını ve 3 örnek cümleyi gör.",
   "permissions": [
     "activeTab",
     "scripting",
@@ -15,6 +15,7 @@
     "https://api.mymemory.translated.net/*",
     "https://text.pollinations.ai/*",
     "https://tatoeba.org/*",
+    "https://api.tatoeba.org/*",
     "https://api.dictionaryapi.dev/*",
     "https://*.wiktionary.org/*",
     "https://api.anthropic.com/*"

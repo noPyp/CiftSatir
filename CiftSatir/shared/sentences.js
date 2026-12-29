@@ -3,27 +3,28 @@
 
   const DS = (global.DualSub = global.DualSub || {});
 
-  // Builds the five example sentences for a word.
+  // Builds the example sentences for a word.
   //
   // Order of sources:
-  //   1. free AI (Pollinations, no key) - the only source that can reliably
-  //      produce five graded sentences *and* their Turkish translations
-  //   2. Tatoeba - real human sentences with human Turkish translations
-  //   3. a second AI attempt at a different temperature
+  //   1. Tatoeba - real human sentences with human Turkish translations
+  //   2. only when that is not enough, side by side: free AI (Pollinations, no
+  //      key) and English Tatoeba sentences translated by Google
+  //   3. sentences that were already shown for this word
   //
-  // Nothing is invented locally. When fewer than five verified sentences can be
+  // The AI used to come first. It refuses requests that follow each other
+  // quickly (HTTP 402) and its Turkish was often wrong, so it only fills gaps.
+  //
+  // Nothing is invented locally. When too few verified sentences can be
   // collected the result says so (`partial` + `warning`) instead of padding the
   // list with made-up lines.
 
+  const COUNT = DS.constants.SENTENCE_COUNT;
   const MIN_EN_WORDS = 3;
   const MAX_EN_LENGTH = 240;
 
   // The panel gives a word-sentences request 60 s before it reports the
-  // background service as unreachable. Two 30 s AI attempts in a row could eat
-  // that whole budget and the user saw "örnek cümleler alınamadı" even though
-  // real sentences (or a partial list) had been produced. The first attempt now
-  // gets a shorter timeout and the retry only runs while enough of the budget is
-  // left, so an answer always comes back before the caller gives up.
+  // background service as unreachable. The AI attempts share a smaller budget,
+  // so an answer always comes back before the caller gives up.
   const AI_TIMEOUT = 22000;
   const RETRY_MIN_MS = 8000;
   const BUDGET_MS = 45000;
@@ -128,7 +129,7 @@
   function aiPrompt(word, context, avoid, attempt) {
     const lines = [
       'You are an English-Turkish learning assistant.',
-      'Write exactly 5 different English example sentences for the word "' + word + '".',
+      'Write exactly ' + COUNT + ' different English example sentences for the word "' + word + '".',
       'Rules:',
       '- Use the word exactly as given (an inflected form is allowed when natural).',
       '- Everyday, natural, grammatically correct sentences, 6-16 words each.',
@@ -169,39 +170,39 @@
     return fromAIPayload(payload, forms, avoid);
   }
 
-  // Fills the gap with real Tatoeba sentences. They already carry a human
-  // Turkish translation; when one is missing, Google Translate supplies it so
-  // the line is still usable.
-  async function fromTatoeba(word, forms, avoid, limit) {
-    let rows = [];
-    try {
-      rows = await DS.providers.tatoeba.examples(word, limit + 4);
-    } catch (error) {
+  // Sentences with the clicked form come before other forms of the word.
+  async function fromTatoeba(word, forms) {
+    const rows = (await DS.providers.tatoeba.examples(word))
+      .filter((item) => validSentence(item, forms));
+    const exact = (item) => (' ' + flatten(item.en) + ' ').includes(' ' + flatten(word) + ' ');
+    return dedupe(rows.filter(exact).concat(rows.filter((item) => !exact(item))));
+  }
+
+  async function fromTranslated(word, forms, avoid) {
+    const rows = (await DS.providers.tatoeba.untranslated(word))
+      .filter((item) => validSentence({ en: item.en, tr: item.tr || '-' }, forms, avoid))
+      .slice(0, COUNT);
+    if (!rows.length) {
       return [];
     }
-
-    const out = [];
-    for (const row of rows) {
-      const item = { en: row.en, tr: row.tr, source: 'Tatoeba' };
-      if (validSentence(item, forms, avoid)) {
-        out.push(item);
-      }
-    }
-    return dedupe(out);
+    const translated = await DS.providers.google.translateBatch(rows.map((item) => item.en), 'en', 'tr');
+    return rows
+      .map((item, index) => ({ en: item.en, tr: translated[index] || '', source: 'Tatoeba + Google Çeviri' }))
+      .filter((item) => validSentence(item, forms, avoid));
   }
 
   function mergeUnique(target, extra, limit) {
     const seen = new Set(target.map((item) => flatten(item.en)));
     for (const item of extra) {
+      if (limit && target.length >= limit) {
+        break;
+      }
       const key = flatten(item.en);
       if (seen.has(key)) {
         continue;
       }
       seen.add(key);
       target.push(item);
-      if (limit && target.length >= limit) {
-        break;
-      }
     }
     return target;
   }
@@ -214,30 +215,40 @@
     const budget = Number(options.budgetMs) > 0 ? Number(options.budgetMs) : BUDGET_MS;
     const aiTimeout = Number(options.aiTimeoutMs) > 0 ? Number(options.aiTimeoutMs) : AI_TIMEOUT;
 
-    // Tatoeba runs in parallel with the AI call: both are network-bound, and a
-    // slow AI should not also pay for the sentence bank afterwards.
-    const [aiResult, tatoebaResult] = await Promise.allSettled([
-      fromAI(word, options.context || '', forms, avoid, 1, aiTimeout),
-      fromTatoeba(word, forms, avoid, 6)
-    ]);
-
     const sentences = [];
     let aiError = '';
+    let pool = [];
 
-    if (aiResult.status === 'fulfilled') {
-      mergeUnique(sentences, aiResult.value, 5);
-    } else {
-      aiError = String(aiResult.reason && aiResult.reason.message || aiResult.reason || '');
+    try {
+      pool = await fromTatoeba(word, forms);
+    } catch (error) {
+      // The other sources below fill in.
+    }
+    mergeUnique(sentences, pool.filter((item) => !avoid.has(flatten(item.en))), COUNT);
+
+    if (sentences.length < COUNT) {
+      const [translated, ai] = await Promise.allSettled([
+        fromTranslated(word, forms, avoid),
+        fromAI(word, options.context || '', forms, avoid, 1, aiTimeout)
+      ]);
+      if (translated.status === 'fulfilled') {
+        mergeUnique(sentences, translated.value, COUNT);
+      }
+      if (ai.status === 'fulfilled') {
+        mergeUnique(sentences, ai.value, COUNT);
+      } else {
+        aiError = String(ai.reason && ai.reason.message || ai.reason || '');
+      }
     }
 
-    if (tatoebaResult.status === 'fulfilled') {
-      mergeUnique(sentences, tatoebaResult.value, 5);
-    }
+    // A word with few examples runs out of new ones. Showing some again is
+    // better than a short list, as long as the panel says so.
+    const fresh = sentences.length;
+    const known = pool.concat((options.last || []).filter((item) => validSentence(item, forms)));
+    mergeUnique(sentences, known, COUNT);
 
-    // A second AI attempt is only worth the wait when the first one produced
-    // nothing usable at all; when it produced 3-4 good lines, Tatoeba or the
-    // honest partial result is better than another 30 seconds of silence. It also
-    // only runs while the time budget still leaves room for an answer.
+    // A second AI attempt is only worth the wait when there is nothing at all to
+    // show, and only while the time budget still leaves room for an answer.
     if (!sentences.length) {
       const remaining = budget - (Date.now() - startedAt);
       if (remaining >= RETRY_MIN_MS) {
@@ -250,24 +261,26 @@
             2,
             Math.min(aiTimeout, remaining - 2000)
           );
-          mergeUnique(sentences, retry, 5);
+          mergeUnique(sentences, retry, COUNT);
         } catch (error) {
           aiError = aiError || String(error && error.message || error);
         }
       }
     }
 
-    const finalList = sentences.slice(0, 5);
+    const finalList = sentences.slice(0, COUNT);
+    const repeated = fresh < finalList.length && known.length > 0;
     const sources = Array.from(new Set(finalList.map((item) => item.source)));
 
     return {
       sentences: finalList,
-      partial: finalList.length < 5,
+      partial: finalList.length < COUNT,
+      repeated: repeated,
       sources: sources,
-      warning: finalList.length < 5
+      warning: finalList.length < COUNT
         ? ('Yalnızca ' + finalList.length + ' doğrulanmış cümle bulunabildi. ' +
           'Ücretsiz kaynaklar şu an yanıt vermiyor olabilir; tekrar dene.')
-        : '',
+        : repeated ? 'Yeni cümle az kaldı; daha önce gösterilenler de listede.' : '',
       error: aiError
     };
   }

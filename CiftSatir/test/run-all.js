@@ -4,7 +4,7 @@ const { spawn } = require('child_process');
 const path = require('path');
 
 const TESTS = ['parser', 'worker', 'load-order', 'lang', 'bridge', 'fixes', 'ui', 'cue-translate', 'adaptor', 'roadmap',
-  'popup', 'panel-jump', 'motion', 'scrollbar', 'small-window', 'youtube-harvest', 'players'];
+  'popup', 'panel-jump', 'motion', 'scrollbar', 'small-window', 'drag', 'youtube-harvest', 'players'];
 
 Promise.all(TESTS.map((name) => new Promise((resolve) => {
   let output = '';
