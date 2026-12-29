@@ -214,7 +214,19 @@ importScripts(
     };
   }
 
+  // Any page may put ui/popup.html in a frame, to trick a click out of the
+  // user. The menu therefore only comes alive with a one-time ticket that only
+  // our content script can ask for.
+  const menuTickets = new Set();
+
   const handlers = {
+    'menu-ticket': async () => {
+      const ticket = crypto.randomUUID();
+      menuTickets.add(ticket);
+      return { ticket: ticket };
+    },
+    'menu-open': async (message) => ({ ok: menuTickets.delete(message.ticket) }),
+
     // Lets the content script and popup tell "the worker is not running" apart
     // from "the lookup ran and found nothing".
     ping: async () => ({ ok: true, version: chrome.runtime.getManifest().version }),
@@ -318,7 +330,7 @@ importScripts(
     'account-ack': (message,sender) => DS.accounts.ack(sender,message),
     'account-status': () => DS.accounts.status(),
     'account-import': (message,sender) => {
-      if(sender.url !== chrome.runtime.getURL('ui/popup.html')) throw Error('Yetkisiz işlem.');
+      if(String(sender.url).split('?')[0] !== chrome.runtime.getURL('ui/popup.html')) throw Error('Yetkisiz işlem.');
       return DS.accounts.importGuest(message.id);
     },
     'library-count': async () => ({count:(await DS.library.visible()).length}),
@@ -411,6 +423,12 @@ importScripts(
   // well as on install, because an update can restart the worker without firing
   // onInstalled in the same session.
   DS.starred.migrate().catch(() => {});
+
+  // The toolbar icon only opens the site; subtitle settings are on the player.
+  chrome.action?.onClicked.addListener(() => {
+    chrome.tabs.create({ url: DS.constants.SITE_ORIGIN + '/#anasayfa' });
+  });
+
   chrome.runtime.onInstalled.addListener(() => {
     DS.starred.migrate().catch(() => {});
   });

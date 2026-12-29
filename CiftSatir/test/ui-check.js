@@ -167,7 +167,10 @@ check('the MAIN-world capture script runs at document_start',
   manifest.content_scripts[1] && manifest.content_scripts[1].run_at === 'document_start' &&
   manifest.content_scripts[1].world === 'MAIN');
 
-check('popup entry point exists', fs.existsSync(path.join(root, manifest.action.default_popup)));
+check('the toolbar icon has no popup, it opens the site', !manifest.action.default_popup);
+check('the player menu page is reachable from a frame',
+  manifest.web_accessible_resources[0].resources.includes('ui/popup.html'));
+check('content scripts load the player menu', contentJs.includes('content/player-menu.js'));
 check('service worker exists', fs.existsSync(path.join(root, manifest.background.service_worker)));
 
 // ---- runtime files referenced by the worker boot list ----

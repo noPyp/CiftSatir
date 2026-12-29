@@ -211,11 +211,52 @@ function startServer(port, iframeSrc) {
       check('injection into an existing tab succeeds', Boolean(injected && injected.ok),
         JSON.stringify(injected).slice(0, 260));
       check('injected page answers get-state', Boolean(injected && injected.state && injected.state.hasVideo !== undefined),
-        JSON.stringify(injected && injected.state).slice(0, 200));
+        String(JSON.stringify(injected && injected.state)).slice(0, 200));
     }
 
     const layerCount = await page.evaluate(() => document.querySelectorAll('.dualsub-layer').length);
     check('re-injection does not duplicate the overlay', layerCount === 1, String(layerCount));
+
+    /* ---- the logo on the player and the menu it opens ---- */
+
+    const logo = page.locator('[data-dualsub-menu="floating"]');
+    await logo.waitFor({ state: 'attached', timeout: 8000 }).catch(() => {});
+    check('one logo sits on the player', await logo.count() === 1, String(await logo.count()));
+    const spot = await page.locator('#v').boundingBox();
+    await page.mouse.move(spot.x + 60, spot.y + 60);
+    await page.mouse.click(spot.x + 32, spot.y + 32);
+    await page.waitForTimeout(2000);
+    const menu = page.frames().find((frame) => /ui\/popup\.html\?menu=/.test(frame.url()));
+    check('clicking the logo opens the settings menu', Boolean(menu));
+    if (menu) {
+      check('the menu is wired to this video', /Altyazı hazır/.test(await menu.innerText('#supportBadge')),
+        await menu.innerText('#supportBadge'));
+      await menu.click('#positionGroup [data-position="top"]');
+      await page.waitForTimeout(600);
+      const saved = await worker.evaluate(async () => (await chrome.storage.local.get('settings')).settings?.position);
+      check('a choice in the menu is saved', saved === 'top', String(saved));
+      await menu.click('#masterToggle + .switch');
+      await page.waitForTimeout(900);
+      check('the logo stays when subtitles are off', await logo.count() === 1 &&
+        await page.locator('.dualsub-layer').count() === 0);
+      await menu.click('#masterToggle + .switch');
+      await page.waitForTimeout(900);
+      if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
+      await page.mouse.click(spot.x + 32, spot.y + 32);
+      await page.waitForTimeout(400);
+      check('clicking the logo again closes the menu', await page.locator('[data-dualsub-menu="panel"]').count() === 0);
+
+      // A page framing the menu by itself gets a blank, dead page.
+      const address = menu.url ? 'chrome-extension://' + new URL(worker.url()).host + '/ui/popup.html' : '';
+      await page.evaluate((src) => {
+        const trap = document.createElement('iframe');
+        trap.src = src;
+        document.body.appendChild(trap);
+      }, address);
+      await page.waitForTimeout(1500);
+      const trapped = page.frames().find((frame) => frame.url() === address);
+      check('a page cannot frame the menu itself', Boolean(trapped) && await trapped.locator('body').isHidden());
+    }
 
     /* ---- the popup's "open learning site" button ---- */
 

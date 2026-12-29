@@ -20,7 +20,9 @@ Hedef tarayıcı: **Opera GX** (Chromium tabanlı, Manifest V3).
 
 ## Kelimenin üstüne gelince (1.9.0)
 
-Popup → Görünüm ve renkler: fareyle üstüne gelinen kelimenin yazı rengi, arkasındaki kutunun rengi ve belirginliği (0 = kutu yok) seçilir. Ayarlar: `hoverTextColor`, `hoverColor`, `hoverOpacity`.
+Ayar menüsü videonun üstündeki ÇiftSatır logosundan açılır (YouTube'da oynatıcının alt çubuğunda, diğer sitelerde videonun sol üst köşesinde). Tarayıcı çubuğundaki eklenti simgesi yalnızca ÇiftSatır sitesini açar. Kod: `content/player-menu.js`; menünün kendisi `ui/popup.html`.
+
+Menü → Görünüm ve renkler: fareyle üstüne gelinen kelimenin yazı rengi, arkasındaki kutunun rengi ve belirginliği (0 = kutu yok) seçilir. Ayarlar: `hoverTextColor`, `hoverColor`, `hoverOpacity`.
 
 ## Hareketler (1.8.0)
 
