@@ -18,9 +18,11 @@ Hedef tarayıcı: **Opera GX** (Chromium tabanlı, Manifest V3).
 
 ÇiftSatır kısayolu https://ciftsatir.vercel.app/#anasayfa adresini açar.
 
-## Kelimenin üstüne gelince (1.9.0)
+## Ayar menüsü
 
 Ayar menüsü videonun üstündeki ÇiftSatır logosundan açılır (YouTube'da oynatıcının alt çubuğunda, diğer sitelerde videonun sol üst köşesinde). Tarayıcı çubuğundaki eklenti simgesi yalnızca ÇiftSatır sitesini açar. Kod: `content/player-menu.js`; menünün kendisi `ui/popup.html`.
+
+## Kelimenin üstüne gelince (1.9.0)
 
 Menü → Görünüm ve renkler: fareyle üstüne gelinen kelimenin yazı rengi, arkasındaki kutunun rengi ve belirginliği (0 = kutu yok) seçilir. Ayarlar: `hoverTextColor`, `hoverColor`, `hoverOpacity`.
 
@@ -36,7 +38,7 @@ Menü → Görünüm ve renkler: fareyle üstüne gelinen kelimenin yazı rengi,
 - Kelime kartı açıldığı yerde kalır: anlam, Türkçe satır ve 5 örnek cümle sonradan gelse de kart yukarı kaymaz. Cümleler kartın içinde kaydırılır.
 - Küçük pencerede kart daralır, ▶ (videoyu sürdür) düğmesi üste taşınır. Video başka yolla oynatılırsa kart kapanır.
 - Örnek cümlelerin ve geçtiği cümlenin yanındaki 🔊 cümleyi okur.
-- Popup'taki "Kaydettiğim kelimeler" son 100 kelimeyi gösterir.
+- Menüdeki "Kaydettiğim kelimeler" son 100 kelimeyi gösterir.
 - Site yanıt vermezken de kelime yıldızlanabilir; hesaptaki değişiklik sıraya alınır, site açılınca gönderilir.
 - Testler: `test/panel-jump-check.js`, `test/small-window-check.js`, `test/fixes-check.js`.
 
@@ -62,7 +64,7 @@ profiline erişen başkaları da bu listeyi görebilir.
 | Kelime | Tıklayınca video durur, panel açılır; `▶ Videoyu sürdür` ile devam eder |
 | 5 cümle | Anahtarsız ücretsiz kaynaklardan; aynı kelime tekrar açılınca yeni cümleler önceliklendirilir |
 | Yıldız | Kelime, anlam, tür, örnekler, altyazı cümlesi ve tarih ortak kütüphaneye yazılır |
-| Popup | Ana anahtar, EN/TR, boyut, konum, gerçek kelime sayısı, site/kütüphane kısayolu, teşhis |
+| Ayar menüsü (oynatıcıda) | Ana anahtar, EN/TR, boyut, konum, gerçek kelime sayısı, site/kütüphane kısayolu, teşhis |
 
 ## Test
 
@@ -347,7 +349,7 @@ tatoeba.org, api.dictionaryapi.dev, *.wiktionary.org, api.anthropic.com,
 ```
 
 `scripting` yalnızca, eklenti yüklenmeden önce açılmış bir sekmeye içerik betiğini
-sonradan enjekte etmek için kullanılır (popup bağlantı kuramazsa otomatik dener).
+sonradan enjekte etmek için kullanılır (oynatıcıdaki menü bağlantı kuramazsa otomatik dener).
 
 `<all_urls>` yalnızca content script'in hangi sayfalarda çalışacağını belirtir;
 ağ izni değildir. `tabs` izni istenmez.
@@ -379,8 +381,8 @@ ağ izni değildir. `tabs` izni istenmez.
 - **Telaffuz:** İşletim sisteminde US/UK sesi yoksa tarayıcı aynı sesi kullanabilir;
   sesin gerçekten aksanlı olması işletim sistemine bağlıdır.
 - Kelimelerim aynı tarayıcı profilindeki eklentiden yıldızlı kelimeleri okur.
-- Eklenti yeni yüklendiyse açık sekmelerde içerik betiği yoktur; popup ilk açılışta
-  onu kendisi enjekte etmeyi dener. Yine olmazsa sekmeyi bir kez yenile.
+- Eklenti yeni yüklendiyse açık sekmelerde içerik betiği yoktur, bu yüzden oynatıcıda
+  logo da görünmez. Sekmeyi bir kez yenile.
 
 ## Durum
 
