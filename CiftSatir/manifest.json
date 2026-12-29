@@ -51,7 +51,8 @@
         "adaptors/youtube.js",
         "adaptors/netflix.js",
         "content/capture-bridge.js",
-        "content/content.js"
+        "content/content.js",
+        "content/player-menu.js"
       ],
       "css": [
         "styles.css"
@@ -85,7 +86,17 @@
       "32": "icons/icon32.png",
       "48": "icons/icon48.png",
       "128": "icons/icon128.png"
-    },
-    "default_popup": "ui/popup.html"
-  }
+    }
+  },
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "ui/popup.html",
+        "ui/logo.svg"
+      ],
+      "matches": [
+        "<all_urls>"
+      ]
+    }
+  ]
 }

@@ -1,4 +1,20 @@
-document.addEventListener('DOMContentLoaded', () => {
+// The same page is the menu on the video player. Inside a frame it stays blank
+// and unwired until the worker confirms that our own content script opened it.
+document.addEventListener('DOMContentLoaded', async () => {
+  const framed = window.parent !== window;
+  const tellPlayer = (message) => window.parent.postMessage(message, '*');
+
+  if (framed) {
+    document.body.hidden = true;
+    const ticket = new URLSearchParams(location.search).get('menu');
+    const answer = ticket && await globalThis.DualSub?.messaging.send({ type: 'menu-open', ticket: ticket }, 5000);
+    if (!answer?.ok) return;
+    document.documentElement.classList.add('in-player');
+    document.body.hidden = false;
+    const root = document.querySelector('.popup');
+    new ResizeObserver(() => tellPlayer({ dualsubMenu: 'height', value: Math.ceil(root.getBoundingClientRect().height) })).observe(root);
+  }
+
   const $ = (id) => document.getElementById(id);
 
   // `shared/constants.js` publishes `window.DualSub`; it does not create a
@@ -390,7 +406,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
   async function readActiveTab() {
     try {
-      const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+      // On the player, the menu belongs to the tab it sits in.
+      const tab = framed
+        ? await chrome.tabs.getCurrent()
+        : (await chrome.tabs.query({ active: true, currentWindow: true }))[0];
       state.tabId = tab && typeof tab.id === 'number' ? tab.id : null;
       state.tabUrl = (tab && tab.url) || '';
     } catch (error) {
@@ -1244,6 +1263,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && framed && !home.hidden) tellPlayer({ dualsubMenu: 'close' });
     if (event.key !== 'Escape' || !home.hidden) return;
     event.preventDefault();
     const panel = views.find((view) => !view.hidden);
@@ -1282,7 +1302,11 @@ document.addEventListener('DOMContentLoaded', () => {
     transfer.hidden=!info?.id || !info.guestCount;
     if (info?.pending) $('accountName').title='Bekleyen kelimeleri eşitlemek için ÇiftSatır’ı aç.';
     transfer.onclick=async()=>{
-      if(!confirm(info.guestCount+' misafir kelimesi '+info.name+' hesabına eklensin mi?'))return;
+      const question=info.guestCount+' misafir kelimesi '+info.name+' hesabına eklensin mi?';
+      // Chrome blocks confirm() in a cross-site frame, so there a second press confirms.
+      if(framed){
+        if(transfer.dataset.sure!=='1'){transfer.dataset.sure='1';transfer.textContent=question+' Onayla';return;}
+      }else if(!confirm(question))return;
       transfer.disabled=true;
       const result=await DS.messaging.send({type:'account-import',id:info.id},14000);
       transfer.disabled=false;

@@ -1720,7 +1720,8 @@
         // would feed itself in a loop.
         return !target.closest('.' + DS.constants.LAYER_CLASS) &&
           !target.closest('.' + DS.constants.PANEL_CLASS) &&
-          !target.closest('.dualsub-dropzone');
+          !target.closest('.dualsub-dropzone') &&
+          !target.closest('[data-dualsub-menu]');
       });
 
       if (hasPageMutation) {

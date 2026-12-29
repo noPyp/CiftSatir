@@ -45,6 +45,7 @@ Kartta kelimenin Türkçesi, türü, okunuşu, o an geçtiği cümle ve çeviril
 - İngilizce ve Türkçe satırı ayrı ayrı açıp kapatabilirsin.
 - Türkçeyi bulanıklaştırıp önce kendin tahmin edebilirsin.
 - Yazı boyutunu, konumunu ve renklerini değiştirebilirsin.
+- Ayarlar videonun üstündeki ÇiftSatır logosundan açılır. Tarayıcıdaki eklenti simgesi siteyi açar.
 
 ### Nerede çalışır
 

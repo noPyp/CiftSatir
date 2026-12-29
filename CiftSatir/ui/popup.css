@@ -22,6 +22,8 @@ body {
 }
 html { scrollbar-color: #50504c var(--bg); scrollbar-width: thin; }
 .popup { padding: 15px 16px 8px; }
+/* On the video player the frame sets the width. */
+.in-player body { width: auto; }
 [hidden], .is-hidden { display: none !important; }
 button, input { color: inherit; font: inherit; }
 button {
