@@ -36,7 +36,7 @@ YouTube'da altyazılı bir video aç. İngilizce satır üstte, Türkçesi altı
 
 <img src="tanitim/kelime-karti.webp" width="100%" alt="Tam ekran YouTube videosunun üzerinde hold kelimesinin kartı: okunuşu, Türkçesi, geçtiği cümle ve örnek cümleler">
 
-Kartta kelimenin Türkçesi, türü, okunuşu, o an geçtiği cümle ve çevirili örnek cümleler bulunur. **US** ve **UK** düğmeleri kelimeyi okur, **☆** kelimeyi kaydeder, **Videoyu sürdür** kaldığın yerden devam ettirir.
+Kartta kelimenin Türkçesi, türü, okunuşu, o an geçtiği cümle ve çevirili 3 örnek cümle bulunur. **US** ve **UK** düğmeleri kelimeyi okur, **☆** kelimeyi kaydeder, **Videoyu sürdür** kaldığın yerden devam ettirir.
 
 ### Ayarlar bir tık uzakta
 
@@ -44,7 +44,8 @@ Kartta kelimenin Türkçesi, türü, okunuşu, o an geçtiği cümle ve çeviril
 
 - İngilizce ve Türkçe satırı ayrı ayrı açıp kapatabilirsin.
 - Türkçeyi bulanıklaştırıp önce kendin tahmin edebilirsin.
-- Yazı boyutunu, konumunu ve renklerini değiştirebilirsin.
+- Yazı boyutunu ve renklerini değiştirebilirsin.
+- Altyazıyı videoda tutup istediğin yere sürükleyebilirsin; yeri kaydedilir.
 - Ayarlar videonun üstündeki ÇiftSatır logosundan açılır. Tarayıcıdaki eklenti simgesi siteyi açar.
 
 ### Nerede çalışır

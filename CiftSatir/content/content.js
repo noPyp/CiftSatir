@@ -41,6 +41,9 @@
     hideNativeSubtitles: true,
     fontSize: 100,
     position: 'bottom',
+    // The dragged place, as a share of the picture (position === 'custom').
+    posX: 0.5,
+    posY: 0.9,
     starredKeys: new Set(),
     lastClickedSpan: null,
     pausedByPanel: false,
@@ -271,6 +274,8 @@
       hideNativeSubtitles: state.hideNativeSubtitles,
       fontSize: state.fontSize,
       position: state.position,
+      posX: state.posX,
+      posY: state.posY,
       starredKeys: state.starredKeys
     };
   }
@@ -325,6 +330,13 @@
     }
     if (next.position === 'bottom' || next.position === 'middle' || next.position === 'top') {
       state.position = next.position;
+    }
+    if (Number.isFinite(next.posX) && Number.isFinite(next.posY)) {
+      state.posX = Math.min(1, Math.max(0, next.posX));
+      state.posY = Math.min(1, Math.max(0, next.posY));
+    }
+    if (next.position === 'custom') {
+      state.position = 'custom';
     }
     if (typeof next.debug === 'boolean') {
       state.debug = next.debug;
@@ -1035,6 +1047,19 @@
     }
     const overlay = DS.overlay.createOverlay();
     const context = createContext(video, store);
+
+    overlay.__dualsubOnMove = (point, done) => {
+      const moved = point && DS.overlay.positionFromPoint(video, point);
+      if (moved) {
+        // Not applySettings: that also asks for translations, on every move.
+        Object.assign(state, moved);
+        state.settingsTouchedAt = Date.now();
+        render(video);
+      }
+      if (done) {
+        DS.messaging.saveSettings({ position: state.position, posX: state.posX, posY: state.posY });
+      }
+    };
 
     setStage('video', { platform: platformName(), error: '' });
 

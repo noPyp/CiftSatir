@@ -8,7 +8,7 @@
   // Free sources come first and are all keyless:
   //   English side : dictionaryapi.dev (IPA) + Wiktionary (definitions/POS)
   //   Turkish side : Google gtx -> MyMemory -> free AI (Pollinations)
-  //   Sentences    : free AI -> Tatoeba -> free AI retry
+  //   Sentences    : Tatoeba -> free AI + translated Tatoeba -> already shown
   //
   // Claude is kept only as an optional last resort when the user has configured
   // a key; nothing in the normal path needs one. Every provider is best-effort:
@@ -174,21 +174,24 @@
   }
 
   // Returns { sentences, partial, warning, sources, error } so the panel can
-  // distinguish "five verified sentences" from "the free sources are down".
+  // distinguish "enough verified sentences" from "the free sources are down".
   async function sentencesWithStatus(word, contextSentence, avoid, opts) {
     const options = opts || {};
     const result = await DS.sentences.build(word, {
       context: contextSentence,
       avoid: avoid || [],
+      last: options.last,
       aiTimeoutMs: options.aiTimeoutMs,
       budgetMs: options.budgetMs
     });
 
-    if (result.sentences.length >= 5) {
+    const count = DS.constants.SENTENCE_COUNT;
+    if (result.sentences.length >= count) {
       return {
         sentences: result.sentences,
         partial: false,
-        warning: '',
+        repeated: result.repeated,
+        warning: result.warning,
         sources: result.sources,
         error: ''
       };
@@ -206,15 +209,15 @@
             seen.add(key);
             merged.push({ en: item.en, tr: item.tr, source: 'Claude' });
           }
-          if (merged.length >= 5) {
+          if (merged.length >= count) {
             break;
           }
         }
         if (merged.length > result.sentences.length) {
           return {
-            sentences: merged.slice(0, 5),
-            partial: merged.length < 5,
-            warning: merged.length < 5
+            sentences: merged.slice(0, count),
+            partial: merged.length < count,
+            warning: merged.length < count
               ? ('Yalnızca ' + merged.length + ' doğrulanmış cümle bulunabildi.')
               : '',
             sources: Array.from(new Set(merged.map((s) => s.source).filter(Boolean))),

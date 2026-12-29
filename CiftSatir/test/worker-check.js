@@ -72,6 +72,10 @@ let dictionaryHangs = true;
 // budget, so even the sentences Tatoeba had already returned never reached the
 // screen.
 let aiHangs = false;
+// The free AI answers 402 when requests follow each other quickly.
+let aiRefuses = false;
+let tatoebaDown = false;
+let pool = 1;
 
 const WIKTIONARY = {
   understand: {
@@ -113,6 +117,9 @@ function fakeFetch(url, options) {
   }
 
   if (url.includes('text.pollinations.ai')) {
+    if (aiRefuses) {
+      return Promise.resolve({ ok: false, status: 402, json: () => Promise.resolve({}) });
+    }
     if (aiHangs) {
       // Never settles: only the sentence builder's own time budget can rescue it.
       return new Promise(() => {});
@@ -135,15 +142,19 @@ function fakeFetch(url, options) {
   }
 
   if (url.includes('tatoeba.org')) {
-    return Promise.resolve({
-      ok: true,
-      json: () => Promise.resolve({
-        results: [{
-          text: 'I want to understand every word.',
-          translations: [[{ lang: 'tur', text: 'Her kelimeyi anlamak istiyorum.' }]]
-        }]
-      })
-    });
+    if (tatoebaDown) {
+      return Promise.resolve({ ok: false, status: 503, json: () => Promise.resolve({}) });
+    }
+    const list = [{
+      text: 'I want to understand every word.',
+      translations: [{ lang: 'tur', text: 'Her kelimeyi anlamak istiyorum.' }]
+    }];
+    for (let n = 2; n <= pool; n += 1) {
+      list.push({ text: 'They understand lesson number ' + n + '.', translations: [{ lang: 'tur', text: n + '. dersi anlıyorlar.' }] });
+    }
+    // Without a translation filter the bank also returns English-only rows.
+    const rows = url.includes('trans:lang') ? list : [];
+    return Promise.resolve({ ok: true, json: () => Promise.resolve({ data: rows }) });
   }
 
   if (url.includes('dictionaryapi.dev')) {
@@ -363,13 +374,40 @@ const DS = sandbox.DualSub;
   const unknown = await DS.providerChain.lookup('zzzqqqnotaword');
   check('unknown word resolves to null, not a throw', unknown, null);
 
-  // ---- sentences without an API key: five free, translated examples ----
+  // ---- sentences without an API key: three free, translated examples ----
 
   const free = await DS.providerChain.sentences('understand');
-  check('five free sentences without a Claude key', free.length, 5);
+  check('three free sentences without a Claude key', free.length, 3);
   check('every free sentence has a Turkish line',
     free.every((item) => item.en && item.tr), true);
-  check('sentences are not repeated', new Set(free.map((item) => item.en)).size, 5);
+  check('sentences are not repeated', new Set(free.map((item) => item.en)).size, 3);
+
+  // ---- the reported bug: a word opened again and again ran out of sentences ----
+
+  aiRefuses = true;
+  pool = 40;
+  const shown = [];
+  let short = 0;
+  for (let i = 0; i < 10; i += 1) {
+    const batch = await DS.providerChain.sentencesWithStatus('understand', '', shown.slice(-30));
+    short += batch.sentences.length === 3 ? 0 : 1;
+    shown.push(...batch.sentences.map((item) => DS.sentences.flatten(item.en)));
+  }
+  check('ten openings with the AI refusing: always three sentences', short, 0);
+  check('and none of them repeats', new Set(shown).size, 30);
+
+  pool = 3;
+  const seen = (await DS.providerChain.sentences('understand')).map((item) => item.en);
+  const again = await DS.providerChain.sentencesWithStatus('understand', '', seen);
+  check('a word with only three sentences still shows three', again.sentences.length, 3);
+  check('and says they were shown before', again.repeated === true && again.warning.length > 0, true);
+
+  tatoebaDown = true;
+  const offline = await DS.providerChain.sentencesWithStatus('understand', '', seen, { last: again.sentences });
+  check('all sources down: the last sentences are shown', offline.sentences.length, 3);
+  tatoebaDown = false;
+  pool = 1;
+  aiRefuses = false;
 
   const status = await DS.providerChain.status();
   check('status reports no Claude key', status.hasClaudeKey, false);

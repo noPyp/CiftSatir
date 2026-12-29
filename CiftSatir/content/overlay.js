@@ -119,11 +119,22 @@
       ? videoRect.height * 0.28
       : position === 'top' ? videoRect.height * 0.55 : 0;
 
+    // Dragged by the user: a point of the picture, so it fits every video size
+    // and fullscreen. The block shrinks to its text there; at its usual width it
+    // could hardly move sideways.
+    const custom = position === 'custom';
+    const baseWidth = Math.min(videoRect.width * 0.9, 720);
+    const posX = custom ? Number(settings.posX) : 0.5;
+    const posY = custom ? Number(settings.posY) : 0;
+
     const layout = {
       target: target,
-      left: videoRect.left + videoRect.width / 2,
-      bottom: Math.max(12, global.innerHeight - videoRect.bottom + controlSpace + lift),
-      width: Math.min(videoRect.width * 0.9, 720),
+      custom: custom,
+      left: videoRect.left + videoRect.width * posX,
+      bottom: custom
+        ? global.innerHeight - videoRect.top - videoRect.height * posY
+        : Math.max(12, global.innerHeight - videoRect.bottom + controlSpace + lift),
+      width: baseWidth,
       fontSize: fontSize,
       top: videoRect.top,
       height: videoRect.height,
@@ -141,7 +152,8 @@
 
     overlay.style.setProperty('left', layout.left + 'px');
     overlay.style.setProperty('bottom', layout.bottom + 'px');
-    overlay.style.setProperty('width', layout.width + 'px');
+    overlay.style.setProperty('width', custom ? 'max-content' : layout.width + 'px');
+    overlay.style.setProperty('max-width', custom ? layout.width + 'px' : 'none');
     overlay.style.setProperty('--dualsub-font-size', fontSize + 'px');
 
     const panel = overlay.__dualsubPanel;
@@ -168,9 +180,11 @@
     while (
       fittedFontSize > 10 &&
       iterations < 26 &&
-      (overlayRect.top < videoRect.top + 4 ||
-        overlayRect.left < videoRect.left + 4 ||
-        overlayRect.right > videoRect.right - 4)
+      (custom
+        ? overlayRect.height > videoRect.height - 8
+        : overlayRect.top < videoRect.top + 4 ||
+          overlayRect.left < videoRect.left + 4 ||
+          overlayRect.right > videoRect.right - 4)
     ) {
       fittedFontSize = Math.max(10, fittedFontSize - 1);
       overlay.style.setProperty('--dualsub-font-size', fittedFontSize + 'px');
@@ -187,7 +201,7 @@
     const upper = viewportHeight - videoRect.top - 4 - overlayRect.height;
     const lowerWithControls = viewportHeight - videoRect.bottom + controlSpace - 1;
     const lowerInside = viewportHeight - videoRect.bottom + 4;
-    const lower = lowerWithControls > upper ? lowerInside : lowerWithControls;
+    const lower = custom || lowerWithControls > upper ? lowerInside : lowerWithControls;
 
     let placedBottom = layout.bottom;
     if (placedBottom < lower) {
@@ -197,7 +211,15 @@
       placedBottom = Math.max(lower, upper);
     }
 
-    if (placedBottom !== layout.bottom) {
+    if (custom) {
+      // A long line slides inward instead of leaving the picture. The layout
+      // keeps the chosen point, so the next short line returns to it.
+      const half = overlayRect.width / 2 + 4;
+      const placedLeft = Math.max(videoRect.left + half, Math.min(layout.left, videoRect.right - half));
+      overlay.style.setProperty('left', placedLeft + 'px');
+      overlay.style.setProperty('bottom', placedBottom + 'px');
+      overlayRect = overlay.getBoundingClientRect();
+    } else if (placedBottom !== layout.bottom) {
       layout.bottom = placedBottom;
       overlay.style.setProperty('bottom', placedBottom + 'px');
       overlayRect = overlay.getBoundingClientRect();
@@ -297,6 +319,84 @@
     lineEl.textContent = text || '';
   }
 
+  const DRAG_THRESHOLD = 5;
+
+  // Hold the subtitle and move it anywhere on the picture. A press that does not
+  // move stays a click, so words still open their card.
+  function makeDraggable(overlay) {
+    let drag = null;
+    let swallowClick = false;
+
+    overlay.addEventListener('pointerdown', (event) => {
+      swallowClick = false;
+      if (event.button !== 0 || !event.isPrimary || !overlay.__dualsubOnMove) {
+        return;
+      }
+      const rect = overlay.getBoundingClientRect();
+      drag = { id: event.pointerId, x: event.clientX, y: event.clientY,
+        center: rect.left + rect.width / 2, bottom: rect.bottom, moving: false };
+    });
+
+    overlay.addEventListener('pointermove', (event) => {
+      if (!drag || event.pointerId !== drag.id) {
+        return;
+      }
+      const dx = event.clientX - drag.x;
+      const dy = event.clientY - drag.y;
+      if (!drag.moving) {
+        if (Math.hypot(dx, dy) < DRAG_THRESHOLD) {
+          return;
+        }
+        drag.moving = true;
+        overlay.classList.add('is-dragging');
+        // Captured only now: capturing on press would take the click away from
+        // the word.
+        overlay.setPointerCapture(event.pointerId);
+      }
+      event.stopPropagation();
+      overlay.__dualsubOnMove({ center: drag.center + dx, bottom: drag.bottom + dy }, false);
+    });
+
+    const finish = (event) => {
+      if (!drag || event.pointerId !== drag.id) {
+        return;
+      }
+      const moved = drag.moving;
+      drag = null;
+      overlay.classList.remove('is-dragging');
+      if (moved) {
+        swallowClick = true;
+        overlay.__dualsubOnMove(null, true);
+      }
+    };
+    overlay.addEventListener('pointerup', finish);
+    overlay.addEventListener('pointercancel', finish);
+    overlay.addEventListener('lostpointercapture', finish);
+
+    // The click that ends a drag must not open a word.
+    overlay.addEventListener('click', (event) => {
+      if (swallowClick) {
+        swallowClick = false;
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    }, true);
+  }
+
+  // Turns a dragged block's place on the screen into a point of the picture.
+  function positionFromPoint(video, point) {
+    const rect = getVisibleVideoRect(video);
+    if (!rect) {
+      return null;
+    }
+    const share = (value) => Math.round(Math.min(1, Math.max(0, value)) * 10000) / 10000;
+    return {
+      position: 'custom',
+      posX: share((point.center - rect.left) / rect.width),
+      posY: share((point.bottom - rect.top) / rect.height)
+    };
+  }
+
   function createOverlay() {
     const overlay = document.createElement('div');
     overlay.className = LAYER_CLASS + ' ' + HIDDEN_CLASS;
@@ -317,6 +417,8 @@
     overlay.__dualsubSignature = '';
     overlay.__dualsubWords = [];
     overlay.__dualsubOnWordClick = null;
+    overlay.__dualsubOnMove = null;
+    makeDraggable(overlay);
 
     // One delegated listener per overlay rather than one per word span: the
     // English line is rebuilt whenever the cue changes, and per-span listeners
@@ -339,7 +441,7 @@
 
     // In fullscreen the layer lives inside the player. The rest of the gesture
     // must not reach it either: a double click on a word toggled fullscreen.
-    DS.panel.keepFromPlayer(englishLine);
+    DS.panel.keepFromPlayer(overlay);
 
     // Keyboard access for the word spans, which are focusable.
     englishLine.addEventListener('keydown', (event) => {
@@ -428,7 +530,7 @@
       const spoken = overlay.__dualsubEnglishLine.textContent;
       // Rebuilding the line would destroy the span the panel is anchored to, so
       // an open panel would lose its word. The panel is left open instead: the
-      // user is reading a definition or a five-sentence list, and yanking it
+      // user is reading a definition or the example sentences, and yanking it
       // away two seconds later would make the feature unusable. It closes on
       // Escape, the Kapat button, or a click on a different word.
       if (enCue && enText) {
@@ -507,6 +609,7 @@
     hideOverlay: hideOverlay,
     clearOverlay: clearOverlay,
     positionOverlay: positionOverlay,
+    positionFromPoint: positionFromPoint,
     resolveOverlayHost: resolveOverlayHost,
     getVisibleVideoRect: getVisibleVideoRect,
     attachPanelToOverlay: attachPanelToOverlay,

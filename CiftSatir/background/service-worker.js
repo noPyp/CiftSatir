@@ -166,7 +166,7 @@ importScripts(
     const hist = await DS.cache.get(STORES.sentences, histKey) || { seen: [], last: [] };
     const avoid = Array.isArray(hist.seen) ? hist.seen.slice(-30) : [];
 
-    const result = await DS.providerChain.sentencesWithStatus(key, contextSentence, avoid);
+    const result = await DS.providerChain.sentencesWithStatus(key, contextSentence, avoid, { last: hist.last });
 
     if (result.sentences.length) {
       const fresh = result.sentences
@@ -188,6 +188,7 @@ importScripts(
       return {
         sentences: result.sentences,
         partial: Boolean(result.partial),
+        repeated: Boolean(result.repeated),
         warning: result.warning || '',
         sources: result.sources || [],
         error: ''
@@ -197,9 +198,10 @@ importScripts(
     // Nothing new came back. Reusing the previous batch is better than an empty
     // panel, but it is labelled as repeated rather than passed off as new.
     if (Array.isArray(hist.last) && hist.last.length) {
+      const last = hist.last.slice(0, DS.constants.SENTENCE_COUNT);
       return {
-        sentences: hist.last,
-        partial: hist.last.length < 5,
+        sentences: last,
+        partial: last.length < DS.constants.SENTENCE_COUNT,
         warning: 'Yeni cümle üretilemedi; daha önce gösterilen cümleler tekrar gösteriliyor.',
         repeated: true,
         error: result.error || ''
