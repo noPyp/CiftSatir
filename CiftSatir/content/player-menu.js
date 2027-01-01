@@ -8,7 +8,8 @@
   'use strict';
 
   const DS = (global.DualSub = global.DualSub || {});
-  if (DS.menuInstalled || !global.chrome?.runtime?.getURL) {
+  // Not global.chrome: in Firefox content scripts the API is not on window.
+  if (DS.menuInstalled || typeof chrome === 'undefined' || !chrome.runtime?.getURL) {
     return;
   }
   DS.menuInstalled = true;
@@ -79,6 +80,11 @@
   }
 
   async function open() {
+    // The Android app shows its own settings panel outside the page.
+    if (DS.externalMenu) {
+      DS.externalMenu();
+      return;
+    }
     if (opening || panel || !video) {
       return;
     }
@@ -183,8 +189,11 @@
       launcher.style.left = rect.left + 12 + 'px';
       launcher.style.top = rect.top + 12 + 'px';
       const visible = Boolean(panel) || hovering || video.paused || Date.now() - movedAt < IDLE_MS;
-      launcher.style.opacity = visible ? '1' : '0';
-      launcher.style.pointerEvents = visible ? 'auto' : 'none';
+      // Firefox keeps touches on a video with native controls from the page, so
+      // a hidden logo could never be brought back there: dim it instead.
+      const dimmed = !visible && video.controls && global.matchMedia('(hover: none)').matches;
+      launcher.style.opacity = visible ? '1' : dimmed ? '0.45' : '0';
+      launcher.style.pointerEvents = visible || dimmed ? 'auto' : 'none';
     }
 
     if (!panel) {
@@ -238,7 +247,7 @@
     stale.remove();
   }
 
-  document.addEventListener('pointermove', (event) => {
+  function wake(event) {
     if (!video || !launcher) {
       return;
     }
@@ -247,6 +256,14 @@
         event.clientY >= rect.top && event.clientY <= rect.bottom) {
       movedAt = Date.now();
       place();
+    }
+  }
+  document.addEventListener('pointermove', wake, { capture: true, passive: true });
+  // A tap on a touch screen has no pointermove. Waiting for pointerup keeps the
+  // same tap from landing on the logo it has just revealed.
+  document.addEventListener('pointerup', (event) => {
+    if (event.pointerType === 'touch') {
+      global.setTimeout(() => wake(event), 50);
     }
   }, { capture: true, passive: true });
 

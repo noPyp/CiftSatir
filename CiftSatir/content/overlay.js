@@ -177,6 +177,15 @@
     let overlayRect = overlay.getBoundingClientRect();
     let iterations = 0;
 
+    // On a small player the raised positions can push the block past the top
+    // edge. Lower it into the picture first; shrinking the text is the last
+    // resort, or "top" would undo the chosen font size.
+    const above = videoRect.top + 5 - overlayRect.top;
+    if (!custom && lift > 0 && above > 0) {
+      overlay.style.setProperty('bottom', layout.bottom - Math.min(above, lift) + 'px');
+      overlayRect = overlay.getBoundingClientRect();
+    }
+
     while (
       fittedFontSize > 10 &&
       iterations < 26 &&

@@ -47,6 +47,8 @@
     starredKeys: new Set(),
     lastClickedSpan: null,
     pausedByPanel: false,
+    autoPause: false,
+    disabledSites: [],
     activeVideo: null,
     attachedVideos: new Set(),
     overlayByVideo: new WeakMap(),
@@ -258,9 +260,45 @@
       )[0]?.video || null;
   }
 
+  // The site the viewer sees, also for a player inside another site's frame.
+  const siteHost = (() => {
+    try {
+      const above = location.ancestorOrigins;
+      const origin = above && above.length ? above[above.length - 1] : location.href;
+      return new URL(origin).hostname.replace(/^www\./, '');
+    } catch (error) {
+      return String(location.hostname || '').replace(/^www\./, '');
+    }
+  })();
+
+  function siteOff() {
+    return Boolean(siteHost) && state.disabledSites.includes(siteHost);
+  }
+
+  // Whether subtitles run here: the main switch, unless this site is excluded.
+  function isOn() {
+    return state.enabled && !siteOff();
+  }
+
+  function playing() {
+    if (!isOn() || !state.pipelineRunning) return null;
+    const video = state.activeVideo;
+    const store = video && state.storeByVideo.get(video);
+    return store ? { video: video, store: store } : null;
+  }
+
+  const autoPause = DS.autoPause.create(() => state.englishOn ? playing() : null);
+  const transcript = DS.transcript.create(playing, (start) => {
+    const context = playing();
+    if (context) {
+      context.video.currentTime = Math.max(0, start + 0.02);
+      render(context.video);
+    }
+  });
+
   function settings() {
     return {
-      enabled: state.enabled,
+      enabled: isOn(),
       englishOn: state.englishOn,
       turkishOn: state.turkishOn,
       blurTurkish: state.blurTurkish,
@@ -282,7 +320,7 @@
 
   function applySettings(patch) {
     const next = patch || {};
-    const wasEnabled = state.enabled;
+    const wasOn = isOn();
 
     if (['enabled', 'englishOn', 'turkishOn', 'blurTurkish', 'enColor', 'trColor', 'hoverColor', 'hoverTextColor', 'hoverOpacity', 'bgOpacity', 'textShadow', 'hideNativeSubtitles', 'fontSize', 'position']
       .some((key) => Object.prototype.hasOwnProperty.call(next, key))) {
@@ -338,6 +376,13 @@
     if (next.position === 'custom') {
       state.position = 'custom';
     }
+    if (Array.isArray(next.disabledSites)) {
+      state.disabledSites = next.disabledSites.map(String);
+    }
+    if (typeof next.autoPause === 'boolean') {
+      state.autoPause = next.autoPause;
+    }
+    autoPause.set(state.autoPause && isOn());
     if (typeof next.debug === 'boolean') {
       state.debug = next.debug;
     }
@@ -348,16 +393,17 @@
     // was null (a player that hid its <video>), turning the extension off did
     // nothing at all and the last subtitle stayed on screen forever. Turning it
     // off is now a real teardown, not a CSS change.
-    if (wasEnabled !== state.enabled) {
-      if (state.enabled) {
+    if (wasOn !== isOn()) {
+      if (isOn()) {
         startPipeline();
       } else {
+        transcript.close();
         stopPipeline();
       }
       return;
     }
 
-    if (state.enabled) {
+    if (isOn()) {
       renderAllVideos();
 
       // Turning a line back on has to restore it even when nothing else in the
@@ -698,7 +744,7 @@
   }
 
   function maybeTranslateCues(video, store, force) {
-    if (!state.enabled || !state.englishOn || !state.turkishOn) {
+    if (!isOn() || !state.englishOn || !state.turkishOn) {
       return;
     }
     if (!store.has(EN)) {
@@ -996,7 +1042,7 @@
   // switch in quick succession must not create a second observer, drop zone or
   // adaptor set.
   function startPipeline() {
-    if (!state.enabled || state.pipelineRunning || onShorts()) {
+    if (!isOn() || state.pipelineRunning || onShorts()) {
       return;
     }
 
@@ -1024,7 +1070,7 @@
   }
 
   function renderAllVideos() {
-    if (!state.enabled) {
+    if (!isOn()) {
       return;
     }
     for (const video of Array.from(state.attachedVideos)) {
@@ -1145,7 +1191,7 @@
 
     const onFrameTick = () => {
       frameHandle = 0;
-      if (!frameSyncActive || !state.enabled || !video.isConnected || video.paused || video.ended) {
+      if (!frameSyncActive || !isOn() || !video.isConnected || video.paused || video.ended) {
         frameSyncActive = false;
         return;
       }
@@ -1162,7 +1208,7 @@
     };
 
     const startFrameSync = () => {
-      if (frameSyncActive || !state.enabled || !video.isConnected || video.paused || video.ended) {
+      if (frameSyncActive || !isOn() || !video.isConnected || video.paused || video.ended) {
         return;
       }
       frameSyncActive = true;
@@ -1606,7 +1652,7 @@
   }
 
   function scanAndConnect() {
-    if (!state.enabled || !state.pipelineRunning) {
+    if (!isOn() || !state.pipelineRunning) {
       return;
     }
 
@@ -1842,7 +1888,9 @@
       ? 'Ayarlar yükleniyor'
       : !state.enabled
         ? 'Eklenti kapalı'
-        : STAGE_TEXT[stage] || 'Durum bilinmiyor';
+        : siteOff()
+          ? 'Bu sitede kapalı'
+          : STAGE_TEXT[stage] || 'Durum bilinmiyor';
 
     const time = video ? Number(video.currentTime) || 0 : 0;
     const statePair = store && typeof store.pairAt === 'function'
@@ -1862,10 +1910,12 @@
       turkishOn: state.turkishOn,
       // Actual rendering state. A preference can be on while no cue exists for
       // this video; the popup shows those as separate facts.
-      englishVisible: Boolean(state.enabled && state.englishOn && enCue),
-      turkishVisible: Boolean(state.enabled && state.turkishOn && trCue),
-      englishLineOn: Boolean(state.enabled && state.englishOn),
-      turkishLineOn: Boolean(state.enabled && state.turkishOn),
+      siteHost: siteHost,
+      siteOff: siteOff(),
+      englishVisible: Boolean(isOn() && state.englishOn && enCue),
+      turkishVisible: Boolean(isOn() && state.turkishOn && trCue),
+      englishLineOn: Boolean(isOn() && state.englishOn),
+      turkishLineOn: Boolean(isOn() && state.turkishOn),
       hasEnglishCues: Boolean(store && store.has(EN)),
       hasTurkishCues: Boolean(store && store.has(TR)),
       enSource: store ? String((store.metaFor(EN) || {}).source || '') : '',
@@ -1898,7 +1948,7 @@
   }
 
   function handleFileDrop(files) {
-    if (!state.enabled || !state.pipelineRunning) {
+    if (!isOn() || !state.pipelineRunning) {
       return;
     }
 
@@ -2022,7 +2072,7 @@
       //   R                     -> repeat current subtitle sentence
       //   D or Shift+ArrowRight -> next subtitle sentence
       //   B                     -> toggle Turkish blur mode
-      if (state.enabled && state.activeVideo) {
+      if (isOn() && state.activeVideo) {
         const key = String(event.key || '').toLowerCase();
         if ((key === 'a' && !event.shiftKey) || (event.shiftKey && event.key === 'ArrowLeft')) {
           if (jumpToCue(state.activeVideo, store, 'prev')) {
@@ -2039,6 +2089,16 @@
             event.preventDefault();
             return;
           }
+        } else if (key === 'p' && !event.shiftKey) {
+          const autoPauseNext = !state.autoPause;
+          applySettings({ autoPause: autoPauseNext });
+          DS.messaging.saveSettings({ autoPause: autoPauseNext });
+          event.preventDefault();
+          return;
+        } else if (key === 'v' && !event.shiftKey) {
+          transcript.toggle();
+          event.preventDefault();
+          return;
         } else if (key === 'b' && !event.shiftKey) {
           const nextBlur = !state.blurTurkish;
           applySettings({ blurTurkish: nextBlur });
@@ -2116,6 +2176,25 @@
               // The popup may already have been answered by another frame.
             }
           }, delay);
+          return true;
+        }
+        return false;
+      }
+
+      if (message.type === 'toggle-transcript') {
+        // As with get-state: only the frame with the player should answer.
+        if (state.activeVideo) {
+          sendResponse({ open: transcript.toggle() });
+          return true;
+        }
+        if (global.top === global.self) {
+          setTimeout(() => {
+            try {
+              sendResponse({ open: false });
+            } catch (error) {
+              // The player frame answered first.
+            }
+          }, 250);
           return true;
         }
         return false;
@@ -2502,7 +2581,7 @@
       }
     }
     state.starredKeys = next;
-    if (state.enabled) {
+    if (isOn()) {
       renderAllVideos();
     }
   }
@@ -2592,7 +2671,7 @@
     }
     state.settingsLoaded = true;
 
-    if (state.enabled) {
+    if (isOn()) {
       startPipeline();
     } else {
       stopPipeline();
@@ -2616,7 +2695,7 @@
       repositionQueued = true;
       const run = () => {
         repositionQueued = false;
-        if (state.enabled && state.activeVideo && state.attachedVideos.has(state.activeVideo)) {
+        if (isOn() && state.activeVideo && state.attachedVideos.has(state.activeVideo)) {
           render(state.activeVideo);
         }
       };

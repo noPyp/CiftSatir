@@ -48,6 +48,19 @@
             <input id="blurToggle" type="checkbox" role="switch" />
             <span class="switch" aria-hidden="true"><span class="knob"></span></span>
           </label>
+          <label class="row setting">
+            <span class="symbol"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5v14M15 5v14"/></svg></span>Cümle sonunda duraklat<kbd aria-hidden="true">P</kbd>
+            <input id="autoPauseToggle" type="checkbox" role="switch" />
+            <span class="switch" aria-hidden="true"><span class="knob"></span></span>
+          </label>
+          <label id="siteRow" class="row setting" hidden>
+            <span class="symbol"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/></svg></span>Bu sitede çalışsın
+            <input id="siteToggle" type="checkbox" role="switch" />
+            <span class="switch" aria-hidden="true"><span class="knob"></span></span>
+          </label>
+          <button class="row link-row" id="transcriptButton" type="button">
+            <span class="symbol"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg></span>Altyazı dökümü<kbd aria-hidden="true">V</kbd>
+          </button>
           <div class="row size">
             <label for="sizeRange"><span class="symbol"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="m2 18 5-13h1l5 13m-9-4h7m10 4v-6a3 3 0 0 0-5-2m5 4h-3a2.2 2.2 0 1 0 3 2"/></svg></span>Yazı boyutu</label>
             <input id="sizeRange" class="range" type="range" min="70" max="180" step="5" value="100" />
@@ -148,7 +161,19 @@
           <button class="back" type="button" aria-label="Geri"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5m6 6-6-6 6-6"/></svg></button>
           <h2>Kaydettiğim kelimeler</h2>
         </div>
+        <div class="saved-tools">
+          <input id="savedSearch" class="input" type="search" placeholder="Kelime, anlam veya cümle ara" aria-label="Kaydedilen kelimelerde ara" />
+          <select id="savedSort" class="input" aria-label="Sıralama">
+            <option value="new">En yeni</option>
+            <option value="old">En eski</option>
+            <option value="az">A–Z</option>
+          </select>
+        </div>
         <div class="card"><ul id="savedList" class="saved-list"></ul></div>
+        <div class="saved-tools">
+          <button id="exportTsv" class="btn" type="button">Anki (.tsv) indir</button>
+          <button id="exportJson" class="btn btn-ghost" type="button">JSON indir</button>
+        </div>
       </section>
       <section id="helpBody" hidden>
         <div class="page-title">
@@ -169,6 +194,8 @@
           <p><kbd>A</kbd> / <kbd>D</kbd> Önceki veya sonraki cümle</p>
           <p><kbd>R</kbd> Cümleyi tekrarla</p>
           <p><kbd>B</kbd> Türkçe satırı bulanıklaştır</p>
+          <p><kbd>P</kbd> Cümle sonunda duraklatmayı aç veya kapat</p>
+          <p><kbd>V</kbd> Altyazı dökümünü aç veya kapat</p>
           <p><kbd>[</kbd> / <kbd>]</kbd> Altyazıyı 0,10 sn kaydır</p>
           <p id="diagLine" class="diag-line is-hidden"></p>
           <button id="diagnoseButton" class="btn" type="button">Bu sayfayı incele</button>
@@ -199,6 +226,7 @@
     </div>
     <script src="../shared/constants.js"></script>
     <script src="../shared/messaging.js"></script>
+    <script src="../shared/word-export.js"></script>
     <script src="popup.js"></script>
   </body>
 </html>
