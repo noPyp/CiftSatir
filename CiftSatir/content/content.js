@@ -22,8 +22,11 @@
   const youtube = DS.adaptors.youtube.isYouTube() ? DS.adaptors.youtube : null;
   let youtubeKey = youtube && youtube.videoKey();
 
+  // Short clip sites are treated like Shorts: nothing starts there.
+  const clipSite = DS.logoRules.siteKind(location.hostname) === 'clip';
+
   function onShorts() {
-    return youtube && youtubeKey === null;
+    return clipSite || (youtube && youtubeKey === null);
   }
 
   const state = {
@@ -152,7 +155,7 @@
     'source-attached': 'altyazı kaynağı bağlandı',
     active: 'altyazı aktif',
     unsupported: 'bu oynatıcı henüz desteklenmiyor',
-    shorts: 'YouTube Shorts’ta devre dışı',
+    shorts: 'kısa videolarda devre dışı',
     disabled: 'eklenti kapalı',
     error: 'hata'
   };
@@ -279,6 +282,17 @@
   function isOn() {
     return state.enabled && !siteOff();
   }
+
+  // For the logo. Switching subtitles off drops the lines, but the logo has to
+  // stay on that video so they can be switched on again.
+  const subtitledVideos = new WeakMap();
+  DS.subtitleFacts = (video) => {
+    const store = state.storeByVideo.get(video);
+    if (isOn() && store) {
+      subtitledVideos.set(video, { english: store.has(EN), subtitles: store.has(EN) || store.has(TR) });
+    }
+    return Object.assign({ siteOff: siteOff() }, subtitledVideos.get(video));
+  };
 
   function playing() {
     if (!isOn() || !state.pipelineRunning) return null;

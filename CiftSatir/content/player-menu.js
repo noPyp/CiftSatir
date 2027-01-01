@@ -19,6 +19,10 @@
   const BUTTON = 40;
   const IDLE_MS = 2500;
   const youtube = /(^|\.)youtube(-nocookie)?\.com$/.test(global.location.hostname);
+  const siteKind = DS.logoRules.siteKind(global.location.hostname);
+  if (siteKind === 'clip') {
+    return;
+  }
 
   let video = null;
   let launcher = null;
@@ -125,6 +129,20 @@
     hovering = false;
   }
 
+  function wantsLogo(candidate) {
+    const lines = DS.subtitleFacts ? DS.subtitleFacts(candidate) : {};
+    return DS.logoRules.wantsLogo(siteKind, {
+      english: lines.english,
+      subtitles: lines.subtitles || Array.from(candidate.textTracks || [])
+        .some((track) => track.kind === 'subtitles' || track.kind === 'captions'),
+      siteOff: lines.siteOff,
+      stream: typeof MediaStream === 'function' && candidate.srcObject instanceof MediaStream,
+      width: candidate.videoWidth,
+      height: candidate.videoHeight,
+      duration: candidate.duration
+    });
+  }
+
   function findVideo() {
     if (youtube && !/^\/(watch|embed|live)(\/|$)/.test(global.location.pathname)) {
       return null;
@@ -142,6 +160,9 @@
       }
       const style = global.getComputedStyle(candidate);
       if (style.visibility === 'hidden' || style.display === 'none') {
+        continue;
+      }
+      if (!youtube && !wantsLogo(candidate)) {
         continue;
       }
       if (rect.width * rect.height > bestArea) {
