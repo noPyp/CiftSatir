@@ -88,6 +88,8 @@ document.addEventListener('DOMContentLoaded', async () => {
     textShadow: 'soft',
     fontSize: 100,
     position: 'bottom',
+    autoPause: false,
+    disabledSites: [],
   };
 
   const state = {
@@ -440,6 +442,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       textShadow: state.settings.textShadow || DEFAULTS.textShadow,
       fontSize: Number(state.settings.fontSize) || 100,
       position: state.settings.position || 'bottom',
+      autoPause: Boolean(state.settings.autoPause),
     };
   }
 
@@ -487,7 +490,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       return;
     }
 
-    for (const key of ['enabled', 'englishOn', 'turkishOn', 'blurTurkish', 'enColor', 'trColor', 'hoverColor', 'hoverTextColor', 'hoverOpacity', 'bgOpacity', 'textShadow', 'fontSize', 'position']) {
+    for (const key of ['enabled', 'englishOn', 'turkishOn', 'blurTurkish', 'enColor', 'trColor', 'hoverColor', 'hoverTextColor', 'hoverOpacity', 'bgOpacity', 'textShadow', 'fontSize', 'position', 'autoPause', 'disabledSites']) {
       if (loaded[key] !== undefined) {
         state.settings[key] = loaded[key];
       }
@@ -804,6 +807,20 @@ document.addEventListener('DOMContentLoaded', async () => {
     renderDiagnostics();
     renderSettings();
     renderPreview();
+    renderExtras();
+  }
+
+  function siteHost() {
+    return (state.page && state.page.siteHost) || '';
+  }
+
+  function renderExtras() {
+    $('autoPauseToggle').checked = Boolean(state.settings.autoPause);
+    const host = siteHost();
+    const off = state.settings.disabledSites || [];
+    $('siteRow').hidden = !host;
+    $('siteRow').title = host;
+    $('siteToggle').checked = !off.includes(host);
   }
 
   /* ---------- page state ---------- */
@@ -1316,10 +1333,83 @@ document.addEventListener('DOMContentLoaded', async () => {
   }
   showAccount().catch(()=>{});
 
-  // Read-only: the newest words with their meanings and the line they came from.
+  $('autoPauseToggle').addEventListener('change', () => {
+    applyPatch({ autoPause: $('autoPauseToggle').checked });
+  });
+
+  // Saved apart from the other settings: persistNow() writes only what the
+  // switches show, and this list belongs to every site.
+  $('siteToggle').addEventListener('change', () => {
+    const host = siteHost();
+    if (!host) return;
+    const on = $('siteToggle').checked;
+    enqueue(async () => {
+      const key = DS.constants.STORAGE_SETTINGS;
+      const current = (await chrome.storage.local.get(key))[key] || {};
+      const others = (current.disabledSites || []).filter((item) => item !== host);
+      const disabledSites = on ? others : others.concat(host);
+      state.settings.disabledSites = disabledSites;
+      await chrome.storage.local.set({ [key]: Object.assign({}, current, { disabledSites: disabledSites }) });
+      renderAll();
+      // Storage reaches every frame; this only refreshes what the popup shows.
+      scheduleVerify();
+    });
+  });
+
+  $('transcriptButton').addEventListener('click', async () => {
+    const result = await sendToTab({ type: 'toggle-transcript' });
+    if (result.ok && result.response && result.response.open) {
+      if (framed) tellPlayer({ dualsubMenu: 'close' });
+      else window.close();
+    } else if (!result.ok || !result.response) {
+      toast('Döküm açılamadı. Sekmeyi yenileyip tekrar deneyin.', true);
+    } else {
+      toast('Döküm için altyazısı açık bir video gerekiyor. Açıksa kapatıldı.');
+    }
+  });
+
+  // The saved words with their meanings and the line they came from.
   const SAVED_LIMIT = 100;
+  let savedWords = null;
+  let savedOwner = null;
+
   async function showSaved() {
     const words = await DS.messaging.send({ type: 'list-starred' }, 10000);
+    savedWords = Array.isArray(words) ? words : null;
+    // Removing names the account the list was read from, so a list left open
+    // across a sign-out cannot delete from someone else.
+    const active = await chrome.storage.local.get('cs:active');
+    savedOwner = (active && active['cs:active'] && active['cs:active'].id) || null;
+    renderSaved();
+  }
+
+  async function removeSaved(word, button) {
+    if (!button.dataset.sure) {
+      button.dataset.sure = '1';
+      button.textContent = 'Emin misin?';
+      return;
+    }
+    button.disabled = true;
+    const result = await DS.messaging.send({ type: 'remove-starred', word: word, owner: savedOwner }, 15000);
+    if (!result || !result.removed) {
+      toast('Kelime silinemedi. Pencereyi kapatıp yeniden açın.', true);
+    }
+    await showSaved();
+  }
+
+  function download(name, text, type) {
+    const url = URL.createObjectURL(new Blob([text], { type: type + ';charset=utf-8' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = name;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+  }
+
+  function renderSaved() {
+    const words = savedWords;
     const list = $('savedList');
     list.textContent = '';
     const line = (tag, className, text) => {
@@ -1328,6 +1418,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       element.textContent = text;
       return element;
     };
+    $('exportTsv').disabled = $('exportJson').disabled = !(words && words.length);
     if (!Array.isArray(words) || !words.length) {
       $('savedCount').textContent = '';
       list.appendChild(line('li', 'saved-empty', Array.isArray(words)
@@ -1336,13 +1427,22 @@ document.addEventListener('DOMContentLoaded', async () => {
       return;
     }
     $('savedCount').textContent = String(words.length);
-    const newest = words.slice().sort((a, b) => (b.savedAt || 0) - (a.savedAt || 0));
-    for (const [index, item] of newest.slice(0, SAVED_LIMIT).entries()) {
+    const found = DS.wordExport.select(words, $('savedSearch').value, $('savedSort').value);
+    if (!found.length) {
+      list.appendChild(line('li', 'saved-empty', 'Aramaya uyan kelime yok.'));
+    }
+    for (const [index, item] of found.slice(0, SAVED_LIMIT).entries()) {
       const row = document.createElement('li');
       row.style.setProperty('--order', index);
       const word = line('strong', '', item.word);
       word.lang = 'en';
-      row.append(word, line('span', '', (item.meanings || []).join(', ') || 'Anlam kaydedilmemiş'));
+      const head = line('div', 'saved-head', '');
+      const remove = line('button', 'saved-remove', 'Sil');
+      remove.type = 'button';
+      remove.setAttribute('aria-label', item.word + ' kelimesini sil');
+      remove.addEventListener('click', () => removeSaved(item.word, remove));
+      head.append(word, remove);
+      row.append(head, line('span', '', (item.meanings || []).join(', ') || 'Anlam kaydedilmemiş'));
       const sentence = item.source && item.source.sentence;
       if (sentence) {
         const quote = line('small', '', sentence);
@@ -1351,10 +1451,18 @@ document.addEventListener('DOMContentLoaded', async () => {
       }
       list.appendChild(row);
     }
-    if (words.length > SAVED_LIMIT) {
-      list.appendChild(line('li', 'saved-empty', 'Son ' + SAVED_LIMIT + ' kelime gösteriliyor. Tamamı ÇiftSatır sitesinde.'));
+    if (found.length > SAVED_LIMIT) {
+      list.appendChild(line('li', 'saved-empty', SAVED_LIMIT + ' kelime gösteriliyor. Diğerleri için arama yapın; indirilen dosyada hepsi var.'));
     }
   }
+  $('savedSearch').addEventListener('input', renderSaved);
+  $('savedSort').addEventListener('change', renderSaved);
+  $('exportTsv').addEventListener('click', () => {
+    download('ciftsatir-kelimeler.tsv', DS.wordExport.toTsv(savedWords), 'text/tab-separated-values');
+  });
+  $('exportJson').addEventListener('click', () => {
+    download('ciftsatir-kelimeler.json', DS.wordExport.toJson(savedWords), 'application/json');
+  });
   showSaved().catch(() => {});
   $('openSite').addEventListener('click', openLearningSite);
 
@@ -1416,7 +1524,7 @@ document.addEventListener('DOMContentLoaded', async () => {
       }
 
       const next = change.newValue;
-      for (const key of ['enabled', 'englishOn', 'turkishOn', 'blurTurkish', 'enColor', 'trColor', 'hoverColor', 'hoverTextColor', 'hoverOpacity', 'bgOpacity', 'textShadow', 'fontSize', 'position']) {
+      for (const key of ['enabled', 'englishOn', 'turkishOn', 'blurTurkish', 'enColor', 'trColor', 'hoverColor', 'hoverTextColor', 'hoverOpacity', 'bgOpacity', 'textShadow', 'fontSize', 'position', 'autoPause', 'disabledSites']) {
         if (Object.prototype.hasOwnProperty.call(next, key)) {
           state.settings[key] = next[key];
         }

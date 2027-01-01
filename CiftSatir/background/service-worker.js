@@ -73,6 +73,8 @@ importScripts(
       hideNativeSubtitles: true,
       fontSize: 100,
       position: 'bottom',
+      autoPause: false,
+      disabledSites: [],
     };
 
     try {

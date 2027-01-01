@@ -413,3 +413,11 @@ button:disabled { opacity: .55; }
 .saved-list strong { color: var(--accent); }
 .saved-list small { color: var(--muted); }
 .saved-list .saved-empty { color: var(--muted); }
+.saved-list .saved-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.saved-remove { color: var(--muted); font-size: 11.5px; flex-shrink: 0; }
+.saved-remove:hover:enabled, .saved-remove[data-sure] { color: var(--danger); }
+.saved-tools { display: flex; gap: 8px; margin: 8px 0; }
+.saved-tools .btn { flex: 1; }
+.saved-tools select { flex: 0 0 auto; }
+select.input { color: var(--text); }
+#transcriptButton kbd { margin-right: auto; margin-left: -3px; }

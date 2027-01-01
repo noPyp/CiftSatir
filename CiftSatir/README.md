@@ -18,6 +18,14 @@ Hedef tarayıcı: **Opera GX** (Chromium tabanlı, Manifest V3).
 
 ÇiftSatır kısayolu https://ciftsatir.vercel.app/#anasayfa adresini açar.
 
+## Duraklatma, döküm, site anahtarı, kelime listesi
+
+- **Cümle sonunda duraklat** (menü veya `P`): her İngilizce satır bitmeden video durur, oynata basınca sıradaki satıra geçilir. Satırın sonu bilinmeyen canlı kaynaklarda (Netflix, ekrandan okunan altyazı) çalışmaz. Kod: `content/auto-pause.js`.
+- **Altyazı dökümü** (menü veya `V`): bütün satırlar videonun yanında listelenir; satıra tıklayınca o ana gidilir. Canlı kaynaklarda yalnızca ekrandaki satır vardır. Kod: `content/transcript.js`.
+- **Bu sitede çalışsın** (menü): kapatılan sitede altyazı gösterilmez, logo kalır. Liste `disabledSites` ayarındadır. Oynatıcı başka bir sitenin çerçevesindeyse üstteki site sayılır. Ağ yakalama betiği kapalı sitede de sayfada yüklü kalır.
+- **Kaydettiğim kelimeler**: arama, sıralama (en yeni, en eski, A–Z), silme, Anki (`.tsv`) ve JSON indirme. Kod: `shared/word-export.js`.
+- Testler: `test/features-check.js`, `test/features-live-check.js`.
+
 ## Ayar menüsü
 
 Ayar menüsü videonun üstündeki ÇiftSatır logosundan açılır (YouTube'da oynatıcının alt çubuğunda, diğer sitelerde videonun sol üst köşesinde). Tarayıcı çubuğundaki eklenti simgesi yalnızca ÇiftSatır sitesini açar. Kod: `content/player-menu.js`; menünün kendisi `ui/popup.html`.
@@ -153,6 +161,8 @@ node --test test/site.test.mjs
 - **`A`** / **`D`** (veya `Shift+←` / `Shift+→`) — önceki / sonraki altyazı cümlesine atlar
 - **`R`** — mevcut cümleyi baştan tekrarlar
 - **`B`** — Türkçe bulanıklaştırma modunu (Blur Mode) açar/kapatır
+- **`P`** — cümle sonunda duraklatmayı açar/kapatır
+- **`V`** — altyazı dökümünü açar/kapatır
 - **`Shift + Tık`** — 2–4 kelimelik deyim/öbek (phrasal verb) seçip kelime panelinde açar
 - **`Escape`** — kelime panelini kapatır
 
