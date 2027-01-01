@@ -30,6 +30,12 @@ Hedef tarayıcı: **Opera GX** (Chromium tabanlı, Manifest V3).
 
 Ayar menüsü videonun üstündeki ÇiftSatır logosundan açılır (YouTube'da oynatıcının alt çubuğunda, diğer sitelerde videonun sol üst köşesinde). Tarayıcı çubuğundaki eklenti simgesi yalnızca ÇiftSatır sitesini açar. Kod: `content/player-menu.js`; menünün kendisi `ui/popup.html`.
 
+Logo her videoya konmaz. Kural `content/logo-rules.js` dosyasındadır, testi `test/logo-check.js`:
+
+- Instagram, TikTok, Threads, Snapchat, Pinterest gibi kısa video sitelerinde eklenti hiç çalışmaz.
+- X, Facebook, Reddit, LinkedIn, WhatsApp, Twitch, Meet gibi sitelerde yalnızca İngilizce altyazısı bulunan videoda çıkar.
+- Diğer sitelerde dikey videoya, 1 dakikadan kısa videoya ve kamera görüntüsüne konmaz; videoda altyazı varsa konur.
+
 ## Altyazının yeri
 
 Altyazıyı videoda tutup istediğin yere sürükle. Yeri kaydedilir; tam ekranda, pencere boyutu değişince ve sonraki videolarda aynı kalır. Menüdeki Alt / Orta / Üst düğmeleri hazır konumlara döndürür. Ayarlar: `position: 'custom'`, `posX`, `posY` (görüntüye göre 0–1). Test: `test/drag-check.js`.
